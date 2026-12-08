@@ -6,8 +6,6 @@
 #import "AdsEntitlementService.h"
 #import "AdsStatusPresenter.h"
 
-static NSString *const kTargetBundleId = @"com.Heallios.WerewolvesVoiceOnline";
-
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
 @end
@@ -55,8 +53,9 @@ static NSString *const kTargetBundleId = @"com.Heallios.WerewolvesVoiceOnline";
 
 - (void)startIfTargetApplication {
     if (self.started) return;
-    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier];
-    if (![bundleId isEqualToString:kTargetBundleId]) {
+    // Skip app extensions (.appex); allow ESign-re-signed Bundle IDs when injected into the target app bundle.
+    NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
+    if ([bundlePath hasSuffix:@".appex"]) {
         return;
     }
     self.started = YES;
@@ -66,9 +65,20 @@ static NSString *const kTargetBundleId = @"com.Heallios.WerewolvesVoiceOnline";
                                                  name:UIApplicationDidBecomeActiveNotification
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleAppDidBecomeActive)
+                                                 name:UIWindowDidBecomeKeyNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleOrientationChanged)
                                                  name:UIDeviceOrientationDidChangeNotification
                                                object:nil];
+
+    __weak typeof(self) weakSelf = self;
+    for (NSTimeInterval delay in @[@0.5, @1.5, @3.0]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf ensureOverlayAttached];
+        });
+    }
 }
 
 - (void)dealloc {
@@ -77,21 +87,30 @@ static NSString *const kTargetBundleId = @"com.Heallios.WerewolvesVoiceOnline";
 
 - (UIWindow *)findActiveKeyWindow {
     if (@available(iOS 13.0, *)) {
+        UIWindow *fallback = nil;
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (scene.activationState != UISceneActivationStateForegroundActive ||
-                ![scene isKindOfClass:[UIWindowScene class]]) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) {
+                continue;
+            }
+            if (scene.activationState != UISceneActivationStateForegroundActive &&
+                scene.activationState != UISceneActivationStateForegroundInactive) {
                 continue;
             }
             UIWindowScene *ws = (UIWindowScene *)scene;
             for (UIWindow *w in ws.windows) {
-                if (w.isKeyWindow) return w;
+                if (w.isKeyWindow && !w.hidden) return w;
+                if (!fallback && !w.hidden) fallback = w;
             }
-            if (ws.windows.count > 0) return ws.windows.firstObject;
         }
+        if (fallback) return fallback;
     }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    return [UIApplication sharedApplication].keyWindow;
+    UIWindow *legacy = [UIApplication sharedApplication].keyWindow;
+    if (!legacy) {
+        legacy = [UIApplication sharedApplication].windows.firstObject;
+    }
+    return legacy;
 #pragma clang diagnostic pop
 }
 
@@ -146,6 +165,8 @@ static NSString *const kTargetBundleId = @"com.Heallios.WerewolvesVoiceOnline";
         self.overlayRoot.frame = keyWindow.bounds;
         [keyWindow addSubview:self.overlayRoot];
         [self.dragHandler applyStoredPosition];
+    } else {
+        [keyWindow bringSubviewToFront:self.overlayRoot];
     }
 }
 
