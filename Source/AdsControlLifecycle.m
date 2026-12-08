@@ -6,7 +6,7 @@
 #import "AdsEntitlementService.h"
 #import "AdsStatusPresenter.h"
 #import "AdsDiagnosticLogger.h"
-#import "HiddenRolesTestService.h"
+#import "HiddenRolesManager.h"
 
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
@@ -38,7 +38,7 @@
 @property (nonatomic, strong) AdsControlSettings *settings;
 @property (nonatomic, strong) AdsEntitlementService *entitlementService;
 @property (nonatomic, strong) AdsStatusPresenter *statusPresenter;
-@property (nonatomic, strong) HiddenRolesTestService *testService;
+@property (nonatomic, strong) HiddenRolesManager *hiddenRolesManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
 - (void)ensureOverlayAttached;
 - (void)togglePanel;
@@ -143,7 +143,7 @@
         self.settings = [[AdsControlSettings alloc] init];
         self.entitlementService = [[AdsEntitlementService alloc] init];
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
-        self.testService = [[HiddenRolesTestService alloc] init];
+        self.hiddenRolesManager = [HiddenRolesManager sharedManager];
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -226,9 +226,26 @@
         [weakSelf renderActivePanel];
     };
     panel.onTestRefreshTapped = ^{
-        [weakSelf.testService refreshWithCompletion:^{
+        [weakSelf.hiddenRolesManager refreshTestDataWithCompletion:^{
             [weakSelf renderActivePanel];
         }];
+        [weakSelf renderActivePanel];
+    };
+    panel.onTestClearTapped = ^{
+        [weakSelf.hiddenRolesManager clearTestSession];
+        [weakSelf renderActivePanel];
+    };
+    panel.onTestExportTapped = ^{
+        NSString *report = [weakSelf.hiddenRolesManager exportReport];
+        [UIPasteboard generalPasteboard].string = report ?: @"";
+        [weakSelf renderActivePanel];
+    };
+    panel.onTestSearchChanged = ^(NSString *query) {
+        weakSelf.hiddenRolesManager.searchQuery = query;
+        [weakSelf renderActivePanel];
+    };
+    panel.onTestPlayerSelected = ^(NSString *playerId) {
+        weakSelf.hiddenRolesManager.selectedPlayerId = playerId;
         [weakSelf renderActivePanel];
     };
 
@@ -250,7 +267,7 @@
                        entitlementService:self.entitlementService
                                  settings:self.settings
                                    logger:[AdsDiagnosticLogger sharedLogger]
-                              testService:self.testService
+                       hiddenRolesManager:self.hiddenRolesManager
                                 runtimeOk:(self.overlayRoot.superview != nil)];
 }
 

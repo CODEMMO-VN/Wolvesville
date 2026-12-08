@@ -3,10 +3,10 @@
 #import "AdsStatusPresenter.h"
 #import "AdsFloatingPositionStore.h"
 #import "AdsDiagnosticLogger.h"
-#import "HiddenRolesTestService.h"
+#import "HiddenRolesManager.h"
 #import "AdsLogoData.h"
 
-@interface AdsControlPanel () <UIGestureRecognizerDelegate>
+@interface AdsControlPanel () <UIGestureRecognizerDelegate, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
 @property (nonatomic, assign) CGFloat targetOpacity;
 @property (nonatomic, strong) UISegmentedControl *tabControl;
 @property (nonatomic, strong) UIScrollView *bodyScrollView;
@@ -44,8 +44,15 @@
 @property (nonatomic, strong) UILabel *testSessionLabel;
 @property (nonatomic, strong) UILabel *testSourceLabel;
 @property (nonatomic, strong) UILabel *testPlayersLabel;
-@property (nonatomic, strong) UILabel *testRolesLabel;
+@property (nonatomic, strong) UILabel *testDiagLabel;
+@property (nonatomic, strong) UITextField *testSearchField;
+@property (nonatomic, strong) UITableView *testPlayerTable;
+@property (nonatomic, strong) UILabel *testEmptyLabel;
+@property (nonatomic, strong) UITextView *testDetailTextView;
+@property (nonatomic, strong) UILabel *testExportFeedbackLabel;
 @property (nonatomic, strong) UIButton *testRefreshButton;
+@property (nonatomic, strong) NSArray<HiddenRolePlayerRecord *> *testVisibleRecords;
+@property (nonatomic, strong) HiddenRolesPresenter *testPresenter;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
 - (void)buildLayoutWithWidth:(CGFloat)width height:(CGFloat)height;
@@ -264,26 +271,99 @@
 }
 
 - (void)buildTestPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 236.0)];
-    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 212.0)];
-    [_testPage addSubview:card];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 404.0)];
+    _testVisibleRecords = @[];
+    _testPresenter = [[HiddenRolesPresenter alloc] init];
 
-    CGFloat y = 10.0;
-    UILabel *hdr = [self addRow:@"HIDDEN ROLES TEST MODULE" atY:y cardW:cardW inParent:card];
+    UIView *dashCard = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 114.0)];
+    [_testPage addSubview:dashCard];
+
+    CGFloat y = 8.0;
+    UILabel *hdr = [self addRow:@"HIDDEN ROLES DASHBOARD" atY:y cardW:cardW inParent:dashCard];
     hdr.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
     hdr.textColor = [AdsOverlayTheme accentGoldColor];
-    y += 24.0;
+    y += 20.0;
 
-    _testSessionLabel = [self addRow:@"Session:" atY:y cardW:cardW inParent:card]; y += 26.0;
-    _testSourceLabel = [self addRow:@"Data Source:" atY:y cardW:cardW inParent:card]; y += 26.0;
-    _testPlayersLabel = [self addRow:@"Players:" atY:y cardW:cardW inParent:card]; y += 26.0;
-    _testRolesLabel = [self addRow:@"Roles:" atY:y cardW:cardW inParent:card];
+    _testSessionLabel = [self addRow:@"Session:" atY:y cardW:cardW inParent:dashCard]; y += 20.0;
+    _testSourceLabel = [self addRow:@"Source:" atY:y cardW:cardW inParent:dashCard]; y += 20.0;
+    _testPlayersLabel = [self addRow:@"Players:" atY:y cardW:cardW inParent:dashCard]; y += 20.0;
+    _testDiagLabel = [self addRow:@"Diagnostics:" atY:y cardW:cardW inParent:dashCard];
+    _testDiagLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightRegular];
+    _testDiagLabel.textColor = [AdsOverlayTheme textSecondaryColor];
 
-    _testRefreshButton = [self makeActionButton:@"Refresh Test Feed"
+    UIView *listCard = [self makeCardWithFrame:CGRectMake(pad, 124.0, cardW, 146.0)];
+    [_testPage addSubview:listCard];
+
+    _testSearchField = [[UITextField alloc] initWithFrame:CGRectMake(10.0, 8.0, cardW - 20.0, 26.0)];
+    _testSearchField.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.06];
+    _testSearchField.textColor = [AdsOverlayTheme textPrimaryColor];
+    _testSearchField.font = [UIFont systemFontOfSize:11.0];
+    _testSearchField.layer.cornerRadius = 6.0;
+    _testSearchField.layer.borderWidth = 0.8;
+    _testSearchField.layer.borderColor = [[AdsOverlayTheme accentCyanColor] colorWithAlphaComponent:0.25].CGColor;
+    _testSearchField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@" Search player, role, or ID..."
+                                                                            attributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor]}];
+    _testSearchField.returnKeyType = UIReturnKeyDone;
+    _testSearchField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    _testSearchField.delegate = self;
+    [_testSearchField addTarget:self action:@selector(handleTestSearchEdited:) forControlEvents:UIControlEventEditingChanged];
+    [listCard addSubview:_testSearchField];
+
+    _testPlayerTable = [[UITableView alloc] initWithFrame:CGRectMake(10.0, 40.0, cardW - 20.0, 98.0) style:UITableViewStylePlain];
+    _testPlayerTable.backgroundColor = [UIColor clearColor];
+    _testPlayerTable.separatorColor = [UIColor colorWithWhite:1.0 alpha:0.08];
+    _testPlayerTable.dataSource = self;
+    _testPlayerTable.delegate = self;
+    _testPlayerTable.rowHeight = 36.0;
+    [listCard addSubview:_testPlayerTable];
+
+    _testEmptyLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 56.0, cardW - 24.0, 56.0)];
+    _testEmptyLabel.text = @"No authorized role data available.\nRoles remain Unknown.";
+    _testEmptyLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular];
+    _testEmptyLabel.textColor = [AdsOverlayTheme textSecondaryColor];
+    _testEmptyLabel.textAlignment = NSTextAlignmentCenter;
+    _testEmptyLabel.numberOfLines = 3;
+    [listCard addSubview:_testEmptyLabel];
+
+    UIView *detailCard = [self makeCardWithFrame:CGRectMake(pad, 276.0, cardW, 122.0)];
+    [_testPage addSubview:detailCard];
+
+    _testDetailTextView = [[UITextView alloc] initWithFrame:CGRectMake(8.0, 6.0, cardW - 16.0, 64.0)];
+    _testDetailTextView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.25];
+    _testDetailTextView.textColor = [AdsOverlayTheme textPrimaryColor];
+    _testDetailTextView.font = [UIFont fontWithName:@"Menlo" size:9.5] ?: [UIFont systemFontOfSize:9.5];
+    _testDetailTextView.editable = NO;
+    _testDetailTextView.layer.cornerRadius = 6.0;
+    [detailCard addSubview:_testDetailTextView];
+
+    CGFloat btnW = (cardW - 32.0) / 3.0;
+    _testRefreshButton = [self makeActionButton:@"Refresh"
                                          accent:[AdsOverlayTheme accentCyanColor]
-                                          frame:CGRectMake(12.0, 166.0, cardW - 24.0, 34.0)];
+                                          frame:CGRectMake(10.0, 76.0, btnW, 28.0)];
+    _testRefreshButton.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     [_testRefreshButton addTarget:self action:@selector(handleTestRefresh) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:_testRefreshButton];
+    [detailCard addSubview:_testRefreshButton];
+
+    UIButton *clearBtn = [self makeActionButton:@"Clear"
+                                         accent:[AdsOverlayTheme accentGoldColor]
+                                          frame:CGRectMake(16.0 + btnW, 76.0, btnW, 28.0)];
+    clearBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    [clearBtn addTarget:self action:@selector(handleTestClear) forControlEvents:UIControlEventTouchUpInside];
+    [detailCard addSubview:clearBtn];
+
+    UIButton *exportBtn = [self makeActionButton:@"Export"
+                                          accent:[AdsOverlayTheme statusActiveColor]
+                                           frame:CGRectMake(22.0 + btnW * 2.0, 76.0, btnW, 28.0)];
+    exportBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    [exportBtn addTarget:self action:@selector(handleTestExport) forControlEvents:UIControlEventTouchUpInside];
+    [detailCard addSubview:exportBtn];
+
+    _testExportFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 106.0, cardW - 20.0, 13.0)];
+    _testExportFeedbackLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightMedium];
+    _testExportFeedbackLabel.textColor = [AdsOverlayTheme accentCyanColor];
+    _testExportFeedbackLabel.textAlignment = NSTextAlignmentCenter;
+    [detailCard addSubview:_testExportFeedbackLabel];
+
     [_bodyScrollView addSubview:_testPage];
 }
 
@@ -293,7 +373,8 @@
     self.adsPage.hidden = (idx != 2);
     self.logsPage.hidden = (idx != 3);
     self.testPage.hidden = (idx != 4);
-    self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), 236.0);
+    CGFloat contentH = (idx == 4) ? 404.0 : 236.0;
+    self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
 
 - (void)handleTabChanged:(UISegmentedControl *)sender {
@@ -347,7 +428,7 @@
          entitlementService:(AdsEntitlementService *)entitlement
                    settings:(AdsControlSettings *)settings
                      logger:(AdsDiagnosticLogger *)logger
-                testService:(HiddenRolesTestService *)testService
+         hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                   runtimeOk:(BOOL)runtimeOk {
     self.versionValue.text = @"Version: AdsControl 1.0.0 (ARM64)";
     self.initValue.text = @"Initialization: Active (UIKit Overlay)";
@@ -382,12 +463,21 @@
 
     self.logsTextView.text = [logger formattedLogs];
 
-    self.testSessionLabel.text = [NSString stringWithFormat:@"Session: %@", testService.sessionStatus];
-    self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@", testService.dataSourceStatus];
-    self.testPlayersLabel.text = testService.playerListSummary;
-    self.testRolesLabel.text = testService.roleInfoSummary;
-    self.testRefreshButton.enabled = !testService.isRefreshing;
-    self.testRefreshButton.alpha = testService.isRefreshing ? 0.55 : 1.0;
+    HiddenRolesDashboardViewModel *vm = [hiddenRolesManager currentDashboard];
+    self.testSessionLabel.text = [NSString stringWithFormat:@"Session: %@ | Match: %@ (%@)",
+                                  vm.sessionStatusText, vm.matchIdText, vm.matchStateText];
+    self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@ | Updated: %@",
+                                 vm.dataSourceStatusText, vm.lastUpdatedText];
+    self.testPlayersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, Unknown: %@)",
+                                  vm.playerCountText, vm.verifiedCountText, vm.unknownCountText];
+    self.testDiagLabel.text = vm.diagnosticsSummaryText;
+
+    self.testVisibleRecords = [hiddenRolesManager visibleRecords];
+    self.testEmptyLabel.hidden = (self.testVisibleRecords.count > 0);
+    [self.testPlayerTable reloadData];
+
+    HiddenRolePlayerRecord *selected = [hiddenRolesManager selectedRecord];
+    self.testDetailTextView.text = [self.testPresenter formatDetailTextForRecord:selected];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {
@@ -425,7 +515,13 @@
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
-    return ![touch.view isKindOfClass:[UIControl class]];
+    if ([touch.view isKindOfClass:[UIControl class]] || [touch.view isKindOfClass:[UITextField class]]) {
+        return NO;
+    }
+    if ([touch.view isDescendantOfView:self.testPlayerTable]) {
+        return NO;
+    }
+    return YES;
 }
 
 - (void)reclampToSafeArea {
@@ -468,6 +564,55 @@
 - (void)handleOpenPurchase { if (self.onOpenPurchaseTapped) self.onOpenPurchaseTapped(); }
 - (void)handleResetSettings { if (self.onResetSettingsTapped) self.onResetSettingsTapped(); }
 - (void)handleTestRefresh { if (self.onTestRefreshTapped) self.onTestRefreshTapped(); }
+- (void)handleTestClear {
+    self.testSearchField.text = @"";
+    self.testExportFeedbackLabel.text = @"Test session cleared";
+    if (self.onTestClearTapped) self.onTestClearTapped();
+}
+- (void)handleTestExport {
+    self.testExportFeedbackLabel.text = @"Exported report to clipboard";
+    if (self.onTestExportTapped) self.onTestExportTapped();
+}
+- (void)handleTestSearchEdited:(UITextField *)sender {
+    if (self.onTestSearchChanged) self.onTestSearchChanged(sender.text ?: @"");
+}
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return YES;
+}
+
+#pragma mark - UITableViewDataSource & UITableViewDelegate
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return (NSInteger)self.testVisibleRecords.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *cellId = @"HiddenRoleCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
+        cell.backgroundColor = [UIColor clearColor];
+        cell.textLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
+        cell.textLabel.textColor = [AdsOverlayTheme textPrimaryColor];
+        cell.detailTextLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
+        cell.detailTextLabel.textColor = [AdsOverlayTheme textSecondaryColor];
+        UIView *sel = [[UIView alloc] init];
+        sel.backgroundColor = [[AdsOverlayTheme accentCyanColor] colorWithAlphaComponent:0.18];
+        cell.selectedBackgroundView = sel;
+    }
+    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
+    cell.textLabel.text = [self.testPresenter formatRowTitleForRecord:record];
+    cell.detailTextLabel.text = [self.testPresenter formatRowSubtitleForRecord:record];
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
+    if (self.onTestPlayerSelected && record.playerId.length > 0) {
+        self.onTestPlayerSelected(record.playerId);
+    }
+}
 - (void)handleClearLogs {
     self.copyFeedbackLabel.text = @"Logs cleared";
     if (self.onClearLogsTapped) self.onClearLogsTapped();

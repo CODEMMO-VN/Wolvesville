@@ -134,5 +134,150 @@ class TestAdsControlLogic(unittest.TestCase):
         self.assertIn("Unknown", role_info)
 
 
+class HiddenRolesModelSimulator:
+    def __init__(self, max_age_seconds=120.0):
+        self.max_age_seconds = max_age_seconds
+        self.current_match_id = None
+        self.current_state = "Lobby"
+        self.is_session_active = False
+        self.records = []
+
+    def begin_match_session(self, match_id, state):
+        trimmed = (match_id or "").strip()
+        if not trimmed:
+            self.current_match_id = None
+            self.current_state = "Lobby"
+            self.is_session_active = False
+            self.records = []
+            return True
+        changed = (self.current_match_id != trimmed)
+        if changed:
+            self.current_match_id = trimmed
+            self.records = []
+        self.current_state = state
+        self.is_session_active = state not in ("Lobby", "End")
+        return changed
+
+    def validate_record(self, rec, expected_match_id, now_ts):
+        out = dict(rec)
+        if not out.get("player_id") or not out.get("match_id"):
+            out["status"] = "Error"
+            return out
+        if expected_match_id and out["match_id"] != expected_match_id:
+            out["status"] = "Stale"
+            return out
+        if out.get("timestamp") is not None and (now_ts - out["timestamp"]) > self.max_age_seconds:
+            out["status"] = "Stale"
+            return out
+        role_id = (out.get("role_id") or "").strip().lower()
+        role_name = (out.get("role_display_name") or "").strip().lower()
+        if not role_id or role_id == "unknown" or not role_name or role_name == "unknown":
+            out["role_id"] = "unknown"
+            out["role_display_name"] = "Unknown"
+            out["status"] = "Unknown"
+            return out
+        return out
+
+    def upsert_records(self, incoming):
+        by_id = {r["player_id"]: i for i, r in enumerate(self.records)}
+        for r in incoming:
+            pid = r.get("player_id")
+            if not pid:
+                continue
+            if pid in by_id:
+                self.records[by_id[pid]] = r
+            else:
+                by_id[pid] = len(self.records)
+                self.records.append(r)
+
+    def filter_records(self, query):
+        q = (query or "").strip().lower()
+        if not q:
+            return list(self.records)
+        return [
+            r for r in self.records
+            if q in (r.get("display_name") or "").lower()
+            or q in (r.get("role_display_name") or "").lower()
+            or q in (r.get("player_id") or "").lower()
+        ]
+
+
+class TestHiddenRolesModule(unittest.TestCase):
+    def test_empty_list_and_provider_unavailable(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session(None, "Lobby")
+        self.assertFalse(sim.is_session_active)
+        self.assertEqual(sim.records, [])
+        self.assertEqual(sim.filter_records(""), [])
+
+    def test_missing_and_unknown_roles_never_promoted_to_verified(self):
+        sim = HiddenRolesModelSimulator()
+        rec_missing = sim.validate_record({
+            "player_id": "p1", "display_name": "Alice", "role_id": "", "role_display_name": "",
+            "match_id": "m1", "timestamp": 1000.0, "status": "Verified"
+        }, "m1", 1005.0)
+        rec_unknown = sim.validate_record({
+            "player_id": "p2", "display_name": "Bob", "role_id": "unknown", "role_display_name": "Unknown",
+            "match_id": "m1", "timestamp": 1000.0, "status": "Verified"
+        }, "m1", 1005.0)
+        self.assertEqual(rec_missing["status"], "Unknown")
+        self.assertEqual(rec_unknown["status"], "Unknown")
+
+    def test_invalid_data_marks_error(self):
+        sim = HiddenRolesModelSimulator()
+        bad_player = sim.validate_record({"player_id": "", "match_id": "m1", "status": "Verified"}, "m1", 1000.0)
+        bad_match = sim.validate_record({"player_id": "p1", "match_id": "", "status": "Verified"}, "m1", 1000.0)
+        self.assertEqual(bad_player["status"], "Error")
+        self.assertEqual(bad_match["status"], "Error")
+
+    def test_stale_data_by_age_or_match_mismatch(self):
+        sim = HiddenRolesModelSimulator(max_age_seconds=120.0)
+        old_rec = sim.validate_record({
+            "player_id": "p1", "match_id": "m1", "role_id": "seer", "role_display_name": "Seer",
+            "timestamp": 100.0, "status": "Verified"
+        }, "m1", 250.0)
+        wrong_match = sim.validate_record({
+            "player_id": "p2", "match_id": "m0", "role_id": "seer", "role_display_name": "Seer",
+            "timestamp": 240.0, "status": "Verified"
+        }, "m1", 250.0)
+        self.assertEqual(old_rec["status"], "Stale")
+        self.assertEqual(wrong_match["status"], "Stale")
+
+    def test_duplicate_player_and_duplicate_update_dedup(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("m1", "Day")
+        sim.upsert_records([
+            {"player_id": "p1", "display_name": "Alice", "role_display_name": "Unknown", "status": "Unknown"},
+            {"player_id": "p1", "display_name": "Alice", "role_display_name": "Villager", "status": "Verified"},
+        ])
+        self.assertEqual(len(sim.records), 1)
+        self.assertEqual(sim.records[0]["role_display_name"], "Villager")
+
+    def test_session_change_purges_prior_match_and_end_state(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("m1", "Night")
+        sim.upsert_records([{"player_id": "p1", "display_name": "Alice", "role_display_name": "Werewolf"}])
+        self.assertTrue(sim.is_session_active)
+
+        changed = sim.begin_match_session("m2", "Waiting")
+        self.assertTrue(changed)
+        self.assertEqual(len(sim.records), 0)
+
+        sim.begin_match_session("m2", "End")
+        self.assertFalse(sim.is_session_active)
+
+    def test_large_list_and_search_filter(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("m3", "Day")
+        batch = [
+            {"player_id": f"p{i}", "display_name": f"Player{i}", "role_display_name": "Villager" if i % 2 == 0 else "Werewolf"}
+            for i in range(200)
+        ]
+        sim.upsert_records(batch)
+        self.assertEqual(len(sim.records), 200)
+        self.assertEqual(len(sim.filter_records("Werewolf")), 100)
+        self.assertEqual(len(sim.filter_records("Player199")), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

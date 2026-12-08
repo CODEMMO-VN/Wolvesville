@@ -1,0 +1,119 @@
+#import "HiddenRolesManager.h"
+
+@interface HiddenRolesManager ()
+@property (nonatomic, strong, readwrite) MatchStateTracker *matchTracker;
+@property (nonatomic, strong, readwrite) TestDataProvider *dataProvider;
+@property (nonatomic, strong, readwrite) RoleDataValidator *validator;
+@property (nonatomic, strong, readwrite) PlayerRoleRepository *repository;
+@property (nonatomic, strong, readwrite) HiddenRolesPresenter *presenter;
+@property (nonatomic, strong, readwrite) HiddenRolesLogger *logger;
+@property (nonatomic, strong, readwrite, nullable) NSDate *lastUpdated;
+@end
+
+@implementation HiddenRolesManager
+
++ (instancetype)sharedManager {
+    static HiddenRolesManager *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[HiddenRolesManager alloc] init];
+    });
+    return instance;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _logger = [[HiddenRolesLogger alloc] init];
+        _matchTracker = [[MatchStateTracker alloc] init];
+        _dataProvider = [[TestDataProvider alloc] initWithLogger:_logger];
+        _validator = [[RoleDataValidator alloc] initWithMaxAgeSeconds:120.0];
+        _repository = [[PlayerRoleRepository alloc] init];
+        _presenter = [[HiddenRolesPresenter alloc] init];
+        _selectedPlayerId = nil;
+        _searchQuery = nil;
+        _lastUpdated = nil;
+    }
+    return self;
+}
+
+- (void)refreshTestDataWithCompletion:(nullable void (^)(void))completion {
+    __weak typeof(self) weakSelf = self;
+    [self.dataProvider fetchAuthorizedTestSnapshotWithCompletion:^(NSString * _Nullable matchId, HiddenRoleMatchState state, NSArray<HiddenRolePlayerRecord *> * _Nullable records, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        if (error) {
+            [strongSelf.logger logError:[NSString stringWithFormat:@"Refresh failed: %@", error.localizedDescription ?: @"Unknown error"]];
+        }
+
+        BOOL matchChanged = [strongSelf.matchTracker updateMatchId:matchId state:state];
+        if (matchChanged) {
+            [strongSelf.repository beginMatchSession:strongSelf.matchTracker.currentMatchId ?: @""];
+            strongSelf.selectedPlayerId = nil;
+        }
+
+        if (records.count > 0 && strongSelf.matchTracker.currentMatchId.length > 0) {
+            NSDate *now = [NSDate date];
+            NSMutableArray<HiddenRolePlayerRecord *> *validated = [NSMutableArray arrayWithCapacity:records.count];
+            for (HiddenRolePlayerRecord *raw in records) {
+                HiddenRolePlayerRecord *checked = [strongSelf.validator validateRecord:raw
+                                                                       expectedMatchId:strongSelf.matchTracker.currentMatchId
+                                                                                   now:now];
+                [validated addObject:checked];
+            }
+            [strongSelf.repository upsertRecords:validated];
+        } else if (matchChanged) {
+            [strongSelf.repository clearAll];
+        }
+
+        strongSelf.lastUpdated = [NSDate date];
+        if (completion) {
+            dispatch_async(dispatch_get_main_queue(), completion);
+        }
+    }];
+}
+
+- (void)clearTestSession {
+    [self.matchTracker resetSession];
+    [self.repository clearAll];
+    self.selectedPlayerId = nil;
+    self.searchQuery = nil;
+    self.lastUpdated = [NSDate date];
+    [self.logger logEvent:@"Test session cleared manually."];
+}
+
+- (HiddenRolesDashboardViewModel *)currentDashboard {
+    NSArray<HiddenRolePlayerRecord *> *all = [self.repository allRecords];
+    return [self.presenter buildDashboardWithMatchTracker:self.matchTracker
+                                                 provider:self.dataProvider
+                                                  records:all
+                                              lastUpdated:self.lastUpdated];
+}
+
+- (NSArray<HiddenRolePlayerRecord *> *)visibleRecords {
+    return [self.repository filteredRecordsWithQuery:self.searchQuery];
+}
+
+- (nullable HiddenRolePlayerRecord *)selectedRecord {
+    if (self.selectedPlayerId.length == 0) {
+        return nil;
+    }
+    for (HiddenRolePlayerRecord *record in [self.repository allRecords]) {
+        if ([record.playerId isEqualToString:self.selectedPlayerId]) {
+            return record;
+        }
+    }
+    return nil;
+}
+
+- (NSString *)exportReport {
+    HiddenRolesDashboardViewModel *dashboard = [self currentDashboard];
+    NSArray<HiddenRolePlayerRecord *> *records = [self.repository allRecords];
+    NSString *report = [self.presenter exportReportTextWithDashboard:dashboard records:records];
+    [self.logger logEvent:@"Exported Hidden Roles test report."];
+    return report;
+}
+
+@end
