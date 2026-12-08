@@ -74,7 +74,8 @@
                                                object:nil];
 
     __weak typeof(self) weakSelf = self;
-    for (NSTimeInterval delay in @[@0.5, @1.5, @3.0]) {
+    for (NSNumber *delayNum in @[@0.5, @1.5, @3.0]) {
+        NSTimeInterval delay = [delayNum doubleValue];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [weakSelf ensureOverlayAttached];
         });
