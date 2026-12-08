@@ -738,7 +738,7 @@
     if (self.onMiscVoiceMutedChanged) self.onMiscVoiceMutedChanged(sender.isOn);
 }
 - (void)handleMiscIdxToChanged:(UISlider *)sender {
-    NSInteger rounded = (NSInteger)llroundf(sender.value);
+    NSInteger rounded = (NSInteger)(sender.value + 0.5f);
     sender.value = (float)rounded;
     self.miscIdxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)rounded];
     if (self.onMiscIdxToChanged) self.onMiscIdxToChanged(rounded);
