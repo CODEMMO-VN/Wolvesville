@@ -13,21 +13,25 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Theos, Linux iOS Toolchain, and SDK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential fakeroot dpkg-dev curl git unzip xz-utils zstd perl rsync libxml2
-          sudo apt-get install -y libtinfo5 || sudo apt-get install -y libtinfo6 || true
-          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          export THEOS="$HOME/theos"
-          "$THEOS/bin/install-sdk" latest
-          mkdir -p "$THEOS/toolchain"
-          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz" | tar -xJf - -C "$THEOS/toolchain/"
-          ls -la "$THEOS/toolchain/linux/iphone/bin/"
+          mkdir -p Logs Reports
+          {
+            sudo apt-get update
+            sudo apt-get install -y build-essential fakeroot dpkg-dev curl git unzip xz-utils zstd perl rsync libxml2
+            sudo apt-get install -y libtinfo5 || sudo apt-get install -y libtinfo6 || true
+            git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+            export THEOS="$HOME/theos"
+            "$THEOS/bin/install-sdk" latest
+            mkdir -p "$THEOS/toolchain"
+            curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz" | tar -xJf - -C "$THEOS/toolchain/"
+            ls -la "$THEOS/toolchain/linux/iphone/bin/"
+          } 2>&1 | tee Logs/install_theos.log
 
       - name: Build AdsControl.dylib and AdsControl.deb via Theos
         run: |
           export THEOS="$HOME/theos"
-          mkdir -p Logs Reports
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee Logs/build_ubuntu_theos.log
           cp .theos/obj/arm64/AdsControl.dylib ./AdsControl.dylib || cp .theos/obj/AdsControl.dylib ./AdsControl.dylib
           cp packages/*.deb ./AdsControl.deb || true
@@ -37,6 +41,7 @@ jobs:
           cat Reports/SHA256SUMS_CI.txt
 
       - name: Upload AdsControl Artifacts (Ubuntu Theos)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: AdsControl-iOS-ARM64-Theos
@@ -44,4 +49,4 @@ jobs:
             AdsControl.dylib
             AdsControl.deb
             Reports/SHA256SUMS_CI.txt
-            Logs/build_ubuntu_theos.log
+            Logs/
