@@ -16,10 +16,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential fakeroot dpkg-dev curl git unzip xz-utils zstd perl rsync libxml2
+          sudo apt-get install -y libtinfo5 || sudo apt-get install -y libtinfo6 || true
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
           export THEOS="$HOME/theos"
           "$THEOS/bin/install-sdk" latest
-          "$THEOS/bin/install-toolchain" linux
+          mkdir -p "$THEOS/toolchain"
+          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz" | tar -xJf - -C "$THEOS/toolchain/"
+          ls -la "$THEOS/toolchain/linux/iphone/bin/"
 
       - name: Build AdsControl.dylib and AdsControl.deb via Theos
         run: |
