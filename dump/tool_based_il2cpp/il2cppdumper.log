@@ -1,0 +1,22 @@
+Tool: Perfare/Il2CppDumper v6.7.46
+Command: C:\Users\ADMIN\.gemini\antigravity\brain\b42bb4dc-cd43-4b00-aed3-5bbdc8f400aa\scratch\il2cppdumper_v6.7.46\Il2CppDumper.exe C:\Users\ADMIN\.gemini\antigravity\brain\b42bb4dc-cd43-4b00-aed3-5bbdc8f400aa\scratch\ipa_extracted\UnityFramework C:\Users\ADMIN\.gemini\antigravity\brain\b42bb4dc-cd43-4b00-aed3-5bbdc8f400aa\scratch\ipa_extracted\global-metadata.dat C:\Users\ADMIN\Downloads\GAME\TEST\dump\tool_based_il2cpp
+UnityFramework Size: 162295888 bytes
+UnityFramework SHA256: 550d98de45619c72888a167a4ef3ccdfafb03eac79e9942372cb7adeff62e9b9
+global-metadata.dat Size: 23747868 bytes
+global-metadata.dat SHA256: e6afa254b83ee61d5dfd264a26afb28f330fff58297cfa710563339b8e5759ee
+ExitCode: 0
+
+=== STDOUT ===
+Initializing metadata...
+Metadata Version: 31
+Initializing il2cpp file...
+Il2Cpp Version: 31
+Searching...
+CodeRegistration : 88e0218
+MetadataRegistration : 8b89d48
+Dumping...
+Done!
+Generate struct...
+Done!
+Generate dummy dll...
+Done!

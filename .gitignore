@@ -1,0 +1,6 @@
+# Large generated Il2CppDumper artifacts (exceed GitHub 100 MB limit; kept locally in dump/tool_based_il2cpp/)
+dump/tool_based_il2cpp/il2cpp.h
+dump/tool_based_il2cpp/script.json
+dump/tool_based_il2cpp/dump.cs
+dump/tool_based_il2cpp/stringliteral.json
+dump/tool_based_il2cpp/DummyDll/

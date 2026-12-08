@@ -36,6 +36,12 @@ typedef int32_t (*fn_il2cpp_string_length)(Il2CppString *str);
 typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
 typedef uint32_t (*fn_il2cpp_array_object_header_size)(void);
 typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
+typedef const MethodInfo *(*fn_il2cpp_class_get_methods)(Il2CppClass *klass, void **iter);
+typedef const char *(*fn_il2cpp_method_get_name)(const MethodInfo *method);
+typedef uint32_t (*fn_il2cpp_method_get_param_count)(const MethodInfo *method);
+typedef const Il2CppType *(*fn_il2cpp_method_get_param)(const MethodInfo *method, uint32_t index);
+typedef bool (*fn_il2cpp_method_is_generic)(const MethodInfo *method);
+typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
 
 @interface Il2CppRuntimeBridge ()
 @property (nonatomic, assign) BOOL resolved;
@@ -56,6 +62,12 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
 @property (nonatomic, assign) fn_il2cpp_array_length p_array_length;
 @property (nonatomic, assign) fn_il2cpp_array_object_header_size p_array_object_header_size;
 @property (nonatomic, assign) fn_il2cpp_object_get_class p_object_get_class;
+@property (nonatomic, assign) fn_il2cpp_class_get_methods p_class_get_methods;
+@property (nonatomic, assign) fn_il2cpp_method_get_name p_method_get_name;
+@property (nonatomic, assign) fn_il2cpp_method_get_param_count p_method_get_param_count;
+@property (nonatomic, assign) fn_il2cpp_method_get_param p_method_get_param;
+@property (nonatomic, assign) fn_il2cpp_method_is_generic p_method_is_generic;
+@property (nonatomic, assign) fn_il2cpp_class_from_type p_class_from_type;
 @end
 
 @implementation Il2CppRuntimeBridge
@@ -102,6 +114,12 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
     self.p_array_length = (fn_il2cpp_array_length)dlsym(handle, "il2cpp_array_length");
     self.p_array_object_header_size = (fn_il2cpp_array_object_header_size)dlsym(handle, "il2cpp_array_object_header_size");
     self.p_object_get_class = (fn_il2cpp_object_get_class)dlsym(handle, "il2cpp_object_get_class");
+    self.p_class_get_methods = (fn_il2cpp_class_get_methods)dlsym(handle, "il2cpp_class_get_methods");
+    self.p_method_get_name = (fn_il2cpp_method_get_name)dlsym(handle, "il2cpp_method_get_name");
+    self.p_method_get_param_count = (fn_il2cpp_method_get_param_count)dlsym(handle, "il2cpp_method_get_param_count");
+    self.p_method_get_param = (fn_il2cpp_method_get_param)dlsym(handle, "il2cpp_method_get_param");
+    self.p_method_is_generic = (fn_il2cpp_method_is_generic)dlsym(handle, "il2cpp_method_is_generic");
+    self.p_class_from_type = (fn_il2cpp_class_from_type)dlsym(handle, "il2cpp_class_from_type");
 
     self.available = (self.p_domain_get &&
                       self.p_domain_get_assemblies &&
@@ -149,11 +167,31 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
     return (cachedPtr != NULL);
 }
 
+- (const MethodInfo *)findNonGenericUnityFindMethod:(const char *)methodName onObjectClass:(Il2CppClass *)unityObjClass {
+    if (!unityObjClass || !methodName) return NULL;
+    if (self.p_class_get_methods && self.p_method_get_name && self.p_method_get_param_count &&
+        self.p_method_get_param && self.p_method_is_generic && self.p_class_from_type) {
+        Il2CppClass *systemTypeClass = [self findClassNamespace:"System" name:"Type"];
+        void *iter = NULL;
+        const MethodInfo *m = NULL;
+        while ((m = self.p_class_get_methods(unityObjClass, &iter)) != NULL) {
+            const char *mn = self.p_method_get_name(m);
+            if (!mn || strcmp(mn, methodName) != 0) continue;
+            if (self.p_method_is_generic(m)) continue;
+            if (self.p_method_get_param_count(m) != 1) continue;
+            const Il2CppType *p0 = self.p_method_get_param(m, 0);
+            if (systemTypeClass && p0 && self.p_class_from_type(p0) != systemTypeClass) continue;
+            return m;
+        }
+    }
+    return self.p_class_get_method_from_name(unityObjClass, methodName, 1);
+}
+
 - (Il2CppObject *)findActiveUnityObjectOfClass:(Il2CppClass *)targetClass {
     if (!targetClass || ![self ensureResolved]) return NULL;
     Il2CppClass *unityObjClass = [self findClassNamespace:"UnityEngine" name:"Object"];
     if (!unityObjClass) return NULL;
-    const MethodInfo *findMethod = self.p_class_get_method_from_name(unityObjClass, "FindObjectOfType", 1);
+    const MethodInfo *findMethod = [self findNonGenericUnityFindMethod:"FindObjectOfType" onObjectClass:unityObjClass];
     if (!findMethod) return NULL;
 
     const Il2CppType *type = self.p_class_get_type(targetClass);
@@ -172,7 +210,7 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
     if (!targetClass || ![self ensureResolved]) return NULL;
     Il2CppClass *unityObjClass = [self findClassNamespace:"UnityEngine" name:"Object"];
     if (!unityObjClass) return NULL;
-    const MethodInfo *findAllMethod = self.p_class_get_method_from_name(unityObjClass, "FindObjectsOfType", 1);
+    const MethodInfo *findAllMethod = [self findNonGenericUnityFindMethod:"FindObjectsOfType" onObjectClass:unityObjClass];
     if (!findAllMethod) return NULL;
 
     const Il2CppType *type = self.p_class_get_type(targetClass);
@@ -243,19 +281,32 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
     return unboxed ? (*unboxed != 0) : fallback;
 }
 
+- (BOOL)invokeBoolMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass withInt32Arg:(int32_t)arg fallback:(BOOL)fallback {
+    if (!obj || !klass) return fallback;
+    const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 1);
+    if (!m) return fallback;
+    void *params[1] = { &arg };
+    Il2CppObject *exc = NULL;
+    Il2CppObject *ret = self.p_runtime_invoke(m, obj, params, &exc);
+    if (exc || !ret) return fallback;
+    uint8_t *unboxed = (uint8_t *)self.p_object_unbox(ret);
+    return unboxed ? (*unboxed != 0) : fallback;
+}
+
 - (HiddenRoleMatchState)mapGameStage:(int32_t)stage {
-    // TimeSystem.Stage: 0=Waiting, 1=RolePick, 2=Night, 3=EndNight, 4=Day, 5=Voting, 6=EndVoting, 7=End
+    // TimeSystem.Stage (TypeDefIndex 5990):
+    // 1=Waiting, 2=RolePick, 3=Night, 4=EndNight, 5=Day, 6=Voting, 7=EndVoting, 8=End, 9=DelayResultVoting, 10=DelayResultEndgame
     switch (stage) {
-        case 0: return HiddenRoleMatchStateWaiting;
-        case 1: return HiddenRoleMatchStateRolePick;
-        case 2:
-        case 3: return HiddenRoleMatchStateNight;
-        case 4: return HiddenRoleMatchStateDay;
-        case 5:
-        case 6: return HiddenRoleMatchStateVoting;
+        case 1: return HiddenRoleMatchStateWaiting;
+        case 2: return HiddenRoleMatchStateRolePick;
+        case 3:
+        case 4: return HiddenRoleMatchStateNight;
+        case 5: return HiddenRoleMatchStateDay;
+        case 6:
         case 7:
+        case 9: return HiddenRoleMatchStateVoting;
         case 8:
-        case 9: return HiddenRoleMatchStateEnd;
+        case 10: return HiddenRoleMatchStateEnd;
         default: return HiddenRoleMatchStateLobby;
     }
 }
@@ -305,7 +356,7 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
         }
 
         snap.inMatch = YES;
-        int32_t stage = inGameObj ? [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:4] : 4;
+        int32_t stage = inGameObj ? [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:5] : 5;
         snap.matchState = [strongSelf mapGameStage:stage];
         snap.voiceChannelJoined = inGameObj ? [strongSelf readInt32Field:"channelVoiceJoined" onObject:inGameObj ofClass:inGameClass fallback:0] : 0;
 
@@ -328,11 +379,19 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
         Il2CppObject *listObj = inGameObj ? [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass] : NULL;
         if (listObj) {
             Il2CppClass *actualListClass = strongSelf.p_object_get_class(listObj);
-            int32_t listSize = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:actualListClass fallback:0];
-            itemsArray = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:listObj ofClass:actualListClass];
-            if (itemsArray && listSize > 0) {
+            FieldInfo *itemsField = actualListClass ? strongSelf.p_class_get_field_from_name(actualListClass, "_items") : NULL;
+            if (itemsField) {
+                int32_t listSize = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:actualListClass fallback:0];
+                itemsArray = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:listObj ofClass:actualListClass];
+                if (itemsArray && listSize > 0) {
+                    uint32_t arrLen = strongSelf.p_array_length(itemsArray);
+                    safeCount = (uint32_t)MIN((uint32_t)listSize, MIN(arrLen, 32U));
+                }
+            } else {
+                // InGameDataAdmin.lsPlayerController is PlayerController[] (raw Il2CppArray*)
+                itemsArray = (Il2CppArray *)listObj;
                 uint32_t arrLen = strongSelf.p_array_length(itemsArray);
-                safeCount = (uint32_t)MIN((uint32_t)listSize, MIN(arrLen, 32U));
+                safeCount = MIN(arrLen, 32U);
             }
         }
         if (safeCount == 0 && fallbackCount > 0) {
@@ -433,10 +492,18 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
         Il2CppObject *adsMgrObj = [strongSelf findActiveUnityObjectOfClass:adsMgrClass];
         snap.adsManagerFound = (adsMgrObj != NULL);
         if (adsMgrObj) {
-            snap.adsAvailable = [strongSelf invokeBoolMethod:"IsAdsAvailable"
-                                                    onObject:adsMgrObj
-                                                     ofClass:adsMgrClass
-                                                    fallback:NO];
+            // Helios.Ads.AdsManager.IsAdsAvailable(AdType) takes 1 enum arg: BANNER=0, REWARD_VIDEO=1, INTERSTITIAL=2
+            BOOL rewardAvail = [strongSelf invokeBoolMethod:"IsAdsAvailable"
+                                                   onObject:adsMgrObj
+                                                    ofClass:adsMgrClass
+                                               withInt32Arg:1
+                                                   fallback:NO];
+            BOOL interAvail = [strongSelf invokeBoolMethod:"IsAdsAvailable"
+                                                  onObject:adsMgrObj
+                                                   ofClass:adsMgrClass
+                                              withInt32Arg:2
+                                                  fallback:NO];
+            snap.adsAvailable = (rewardAvail || interAvail);
         }
 
         snap.diagnosticDetail = [NSString stringWithFormat:@"IL2CPP: DataAdmin=%@ AllowInterstitial=%@ AdsManager=%@ AdsAvailable=%@",
