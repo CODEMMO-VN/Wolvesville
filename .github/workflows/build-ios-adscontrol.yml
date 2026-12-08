@@ -26,15 +26,17 @@ jobs:
             "$THEOS/bin/install-sdk" latest
             mkdir -p "$THEOS/toolchain"
             curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz" | tar -xJf - -C "$THEOS/toolchain/"
-            ls -la "$THEOS/toolchain/linux/iphone/bin/"
           } 2>&1 | tee Logs/install_theos.log
 
       - name: Build AdsControl.dylib and AdsControl.deb via Theos
         run: |
+          set -o pipefail
           export THEOS="$HOME/theos"
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee Logs/build_ubuntu_theos.log
-          cp .theos/obj/arm64/AdsControl.dylib ./AdsControl.dylib || cp .theos/obj/AdsControl.dylib ./AdsControl.dylib
-          cp packages/*.deb ./AdsControl.deb || true
+          DYLIB_PATH="$(find .theos/obj -name 'AdsControl.dylib' | head -n 1)"
+          DEB_PATH="$(find packages -name '*.deb' | head -n 1)"
+          cp "$DYLIB_PATH" ./AdsControl.dylib
+          [ -n "$DEB_PATH" ] && cp "$DEB_PATH" ./AdsControl.deb || true
           file ./AdsControl.dylib
           sha256sum ./AdsControl.dylib > Reports/SHA256SUMS_CI.txt
           [ -f ./AdsControl.deb ] && sha256sum ./AdsControl.deb >> Reports/SHA256SUMS_CI.txt || true
