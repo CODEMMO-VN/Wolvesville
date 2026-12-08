@@ -231,7 +231,7 @@
     _logsTextView.editable = NO;
     _logsTextView.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
     _logsTextView.textColor = [AdsOverlayTheme textSecondaryColor];
-    _logsTextView.font = [UIFont monospacedSystemFontOfSize:10.0 weight:UIFontWeightRegular];
+    _logsTextView.font = [UIFont fontWithName:@"Menlo" size:10.0] ?: [UIFont systemFontOfSize:10.0];
     _logsTextView.layer.cornerRadius = 6.0;
     [card addSubview:_logsTextView];
 

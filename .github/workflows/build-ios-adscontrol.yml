@@ -32,7 +32,7 @@ jobs:
         run: |
           set -o pipefail
           export THEOS="$HOME/theos"
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee Logs/build_ubuntu_theos.log
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee Logs/build_ubuntu_theos.log || { tail -n 60 Logs/build_ubuntu_theos.log; exit 1; }
           DYLIB_PATH="$(find .theos/obj -name 'AdsControl.dylib' | head -n 1)"
           DEB_PATH="$(find packages -name '*.deb' | head -n 1)"
           cp "$DYLIB_PATH" ./AdsControl.dylib
