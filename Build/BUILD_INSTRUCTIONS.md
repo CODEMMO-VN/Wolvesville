@@ -1,6 +1,6 @@
 # iOS Build Instructions (`AdsControl.dylib` & `AdsControl.deb`)
 
-1. Copy `ADS_CONTROL_OUTPUT/` to a macOS host with Xcode installed (or a `macos-latest` GitHub Actions runner).
+1. Copy `TEST/` to a macOS host with Xcode installed (or a `macos-latest` GitHub Actions runner).
 2. Run:
    ```bash
    bash Build/ios_build.sh

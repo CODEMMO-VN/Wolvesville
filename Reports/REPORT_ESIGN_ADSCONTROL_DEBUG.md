@@ -37,7 +37,7 @@
   - `.deb`: gói cài đặt cho trình quản lý gói jailbreak (Sileo/Zebra), chứa cấu trúc `DEBIAN/control` + đường dẫn cài đặt, không tương đương trực tiếp với `.dylib` trong quy trình jailed ESign.
 
 ## 6. Kiểm tra source UI (Xác định Source of Truth)
-- **Source of Truth đang biên dịch vào `AdsControl.dylib`:** `ADS_CONTROL_OUTPUT/Source/` (Objective-C / Objective-C++ UIKit — 17 file). Các file Unity C# (`AdsOverlayTheme.cs`, `AdsModMenuPanelView.cs`, `AdsModOverlayPresenter.cs`) chỉ là thiết kế tham khảo ở chat trước, **không** nằm trong `AdsControl.dylib`.
+- **Source of Truth đang biên dịch vào `AdsControl.dylib`:** `TEST/Source/` (Objective-C / Objective-C++ UIKit — 20 file). Các file Unity C# (`AdsOverlayTheme.cs`, `AdsModMenuPanelView.cs`, `AdsModOverlayPresenter.cs`) chỉ là thiết kế tham khảo ở chat trước, **không** nằm trong `AdsControl.dylib`.
 - **Điều kiện hiển thị Launcher trong `Source/`:**
   - `AdsControlEntry.mm:3-8` gọi `[[AdsControlLifecycle sharedInstance] startIfTargetApplication]` trong `__attribute__((constructor))`.
   - `AdsControlLifecycle.m:45-61` kiểm tra `bundleIdentifier == @"com.Heallios.WerewolvesVoiceOnline"` và chỉ đăng ký `UIApplicationDidBecomeActiveNotification`.

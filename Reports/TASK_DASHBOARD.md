@@ -20,5 +20,5 @@
 | **Blocked Dependencies** | `macOS + Xcode (clang++, ld64, iPhoneOS.sdk, codesign) + dpkg-deb + iPhone` | `BLOCKED` |
 
 ## Kiến trúc Native iOS vs Unity C# (Phần 1.1)
-- **Implementation chính tại `ADS_CONTROL_OUTPUT/Source/`:** Native iOS Objective-C/Objective-C++ (`17` file) để biên dịch `AdsControl.dylib` cho ESign, không phụ thuộc Unity source.
-- **Unity C# (đã cung cấp trong chat ở phiên trước):** Chỉ là bản thiết kế tham khảo nếu sau này tiếp cận được Unity Project gốc của `Helios`. Không trộn lẫn vào `ADS_CONTROL_OUTPUT/Source/`.
+- **Implementation chính tại `TEST/Source/`:** Native iOS Objective-C/Objective-C++ để biên dịch `AdsControl.dylib` cho ESign, không phụ thuộc Unity source.
+- **Unity C# (đã cung cấp trong chat ở phiên trước):** Chỉ là bản thiết kế tham khảo nếu sau này tiếp cận được Unity Project gốc của `Helios`. Không trộn lẫn vào `TEST/Source/`.
