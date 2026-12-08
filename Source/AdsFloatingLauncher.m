@@ -14,13 +14,7 @@
     CGRect fixed = CGRectMake(frame.origin.x, frame.origin.y, sizePt, sizePt);
     self = [super initWithFrame:fixed];
     if (self) {
-        self.backgroundColor = [AdsOverlayTheme launcherBackgroundColor];
-        self.layer.borderWidth = 1.5;
-        self.layer.borderColor = [AdsOverlayTheme accentCyanColor].CGColor;
-        self.layer.shadowColor = [AdsOverlayTheme accentCyanColor].CGColor;
-        self.layer.shadowOpacity = 0.35f;
-        self.layer.shadowRadius = 6.0;
-        self.layer.shadowOffset = CGSizeZero;
+        [self applyTheme];
 
         NSData *pngData = [NSData dataWithBytesNoCopy:(void *)kAdsNinjaLogoPng
                                                length:kAdsNinjaLogoPngLen
@@ -51,6 +45,16 @@
     CGRect inset = CGRectInset(self.bounds, 4.0, 4.0);
     self.logoImageView.frame = inset;
     self.logoImageView.layer.cornerRadius = CGRectGetWidth(inset) * 0.5;
+}
+
+- (void)applyTheme {
+    self.backgroundColor = [AdsOverlayTheme launcherBackgroundColor];
+    self.layer.borderWidth = 1.5;
+    self.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+    self.layer.shadowColor = [UIColor blackColor].CGColor;
+    self.layer.shadowOpacity = 0.35f;
+    self.layer.shadowRadius = 6.0;
+    self.layer.shadowOffset = CGSizeZero;
 }
 
 - (void)setCompactDimmed:(BOOL)dimmed {

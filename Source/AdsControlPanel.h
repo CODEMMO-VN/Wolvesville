@@ -13,12 +13,14 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onCloseTapped)(void);
 @property (nonatomic, copy, nullable) void (^onMinimizeTapped)(void);
 @property (nonatomic, copy, nullable) void (^onRefreshTapped)(void);
-@property (nonatomic, copy, nullable) void (^onOpenPurchaseTapped)(void);
+@property (nonatomic, copy, nullable) void (^onAdsControlToggleChanged)(BOOL enabled);
 @property (nonatomic, copy, nullable) void (^onLauncherToggleChanged)(BOOL visible);
 @property (nonatomic, copy, nullable) void (^onLauncherSizeChanged)(CGFloat sizePt);
 @property (nonatomic, copy, nullable) void (^onMenuOpacityChanged)(CGFloat opacity);
+@property (nonatomic, copy, nullable) void (^onThemeChanged)(BOOL isDark);
 @property (nonatomic, copy, nullable) void (^onResetSettingsTapped)(void);
 @property (nonatomic, copy, nullable) void (^onClearLogsTapped)(void);
+@property (nonatomic, copy, nullable) void (^onShowAllRolesToggleChanged)(BOOL enabled);
 @property (nonatomic, copy, nullable) void (^onTestRefreshTapped)(void);
 @property (nonatomic, copy, nullable) void (^onTestClearTapped)(void);
 @property (nonatomic, copy, nullable) void (^onTestExportTapped)(void);
@@ -26,6 +28,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onTestPlayerSelected)(NSString *playerId);
 
 - (instancetype)initWithContainerBounds:(CGRect)bounds opacity:(CGFloat)opacity;
+- (void)applyTheme;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
 - (void)dismissAnimatedWithCompletion:(nullable void (^)(void))completion;
 - (void)reclampToSafeArea;

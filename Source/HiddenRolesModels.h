@@ -30,6 +30,7 @@ typedef NS_ENUM(NSInteger, HiddenRoleMatchState) {
 @property (nonatomic, copy) NSString *dataSource;
 @property (nonatomic, copy) NSString *matchId;
 @property (nonatomic, strong) NSDate *timestamp;
+@property (nonatomic, assign) BOOL isLocalPlayer;
 @property (nonatomic, assign) HiddenRoleVerificationStatus verificationStatus;
 
 + (NSString *)labelForVerificationStatus:(HiddenRoleVerificationStatus)status;

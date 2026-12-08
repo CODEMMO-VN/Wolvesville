@@ -87,6 +87,7 @@
         rec.dataSource = self.sourceName;
         rec.matchId = matchId ?: @"";
         rec.timestamp = [NSDate date];
+        rec.isLocalPlayer = [p[@"isLocalPlayer"] respondsToSelector:@selector(boolValue)] ? [p[@"isLocalPlayer"] boolValue] : NO;
         rec.verificationStatus = (rec.roleId.length > 0 && ![rec.roleDisplayName isEqualToString:@"Unknown"])
             ? HiddenRoleStatusVerified
             : HiddenRoleStatusUnknown;

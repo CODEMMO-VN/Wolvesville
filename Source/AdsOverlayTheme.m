@@ -1,45 +1,92 @@
 #import "AdsOverlayTheme.h"
 
+static NSString *const kAdsThemeModeKey = @"com.heallios.adscontrol.themeMode";
+
 @implementation AdsOverlayTheme
 
++ (AdsThemeMode)currentThemeMode {
+    NSInteger raw = [[NSUserDefaults standardUserDefaults] integerForKey:kAdsThemeModeKey];
+    return (raw == AdsThemeModeLight) ? AdsThemeModeLight : AdsThemeModeDark;
+}
+
++ (void)setCurrentThemeMode:(AdsThemeMode)mode {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setInteger:(mode == AdsThemeModeLight ? AdsThemeModeLight : AdsThemeModeDark) forKey:kAdsThemeModeKey];
+    [defaults synchronize];
+}
+
++ (BOOL)isDarkMode {
+    return ([self currentThemeMode] == AdsThemeModeDark);
+}
+
 + (UIColor *)panelBackgroundColor {
-    return [UIColor colorWithRed:0.051 green:0.067 blue:0.098 alpha:0.94]; // #0D1119
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:0.043 green:0.043 blue:0.047 alpha:0.96]   // #0B0B0C
+        : [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:0.97];  // #FFFFFF
 }
 
 + (UIColor *)cardBackgroundColor {
-    return [UIColor colorWithRed:0.086 green:0.114 blue:0.165 alpha:0.92]; // #161D2A
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:0.078 green:0.078 blue:0.086 alpha:0.98]   // #141416
+        : [UIColor colorWithRed:0.949 green:0.949 blue:0.957 alpha:0.98];  // #F2F2F4
+}
+
++ (UIColor *)surfaceElevatedColor {
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:0.114 green:0.114 blue:0.125 alpha:1.0]    // #1D1D20
+        : [UIColor colorWithRed:0.902 green:0.902 blue:0.918 alpha:1.0];   // #E6E6EA
 }
 
 + (UIColor *)launcherBackgroundColor {
-    return [UIColor colorWithRed:0.051 green:0.067 blue:0.098 alpha:0.96]; // #0D1119
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:0.043 green:0.043 blue:0.047 alpha:0.98]   // #0B0B0C
+        : [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:0.98];  // #FFFFFF
 }
 
-+ (UIColor *)accentCyanColor {
-    return [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:1.0]; // #00E5FF
++ (UIColor *)borderColor {
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:0.180 green:0.180 blue:0.196 alpha:1.0]    // #2E2E32
+        : [UIColor colorWithRed:0.816 green:0.816 blue:0.839 alpha:1.0];   // #D0D0D6
 }
 
-+ (UIColor *)accentGoldColor {
-    return [UIColor colorWithRed:0.961 green:0.769 blue:0.318 alpha:1.0]; // #F5C451
++ (UIColor *)accentColor {
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:1.0]    // #FFFFFF
+        : [UIColor colorWithRed:0.067 green:0.067 blue:0.075 alpha:1.0];   // #111113
+}
+
++ (UIColor *)switchOnTintColor {
+    return [self accentColor];
+}
+
++ (UIColor *)switchThumbColor {
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:0.067 green:0.067 blue:0.075 alpha:1.0]    // #111113
+        : [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:1.0];   // #FFFFFF
 }
 
 + (UIColor *)statusActiveColor {
-    return [UIColor colorWithRed:0.180 green:0.835 blue:0.451 alpha:1.0]; // #2ED573
+    return [self textPrimaryColor];
 }
 
 + (UIColor *)statusInactiveColor {
-    return [UIColor colorWithRed:0.961 green:0.769 blue:0.318 alpha:1.0]; // #F5C451
+    return [self textSecondaryColor];
 }
 
 + (UIColor *)statusUnavailableColor {
-    return [UIColor colorWithRed:0.922 green:0.341 blue:0.341 alpha:1.0]; // #EB5757
+    return [self textSecondaryColor];
 }
 
 + (UIColor *)textPrimaryColor {
-    return [UIColor colorWithRed:0.945 green:0.961 blue:0.980 alpha:1.0];
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:1.0]    // #FFFFFF
+        : [UIColor colorWithRed:0.067 green:0.067 blue:0.075 alpha:1.0];   // #111113
 }
 
 + (UIColor *)textSecondaryColor {
-    return [UIColor colorWithRed:0.620 green:0.682 blue:0.773 alpha:1.0];
+    return [self isDarkMode]
+        ? [UIColor colorWithRed:0.627 green:0.627 blue:0.659 alpha:1.0]    // #A0A0A8
+        : [UIColor colorWithRed:0.361 green:0.361 blue:0.400 alpha:1.0];   // #5C5C66
 }
 
 @end

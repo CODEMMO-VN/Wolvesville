@@ -30,6 +30,7 @@
         _validator = [[RoleDataValidator alloc] initWithMaxAgeSeconds:120.0];
         _repository = [[PlayerRoleRepository alloc] init];
         _presenter = [[HiddenRolesPresenter alloc] init];
+        _showAllPlayerRoles = NO;
         _selectedPlayerId = nil;
         _searchQuery = nil;
         _lastUpdated = nil;
@@ -37,7 +38,19 @@
     return self;
 }
 
+- (void)setShowAllPlayerRoles:(BOOL)showAllPlayerRoles {
+    _showAllPlayerRoles = showAllPlayerRoles;
+    [self.logger logEvent:(showAllPlayerRoles ? @"Show All Player Roles = ON" : @"Show All Player Roles = OFF (UI hidden, session preserved)")];
+}
+
 - (void)refreshTestDataWithCompletion:(nullable void (^)(void))completion {
+    if (!self.showAllPlayerRoles) {
+        [self.logger logEvent:@"Refresh skipped: Show All Player Roles is OFF."];
+        if (completion) {
+            dispatch_async(dispatch_get_main_queue(), completion);
+        }
+        return;
+    }
     __weak typeof(self) weakSelf = self;
     [self.dataProvider fetchAuthorizedTestSnapshotWithCompletion:^(NSString * _Nullable matchId, HiddenRoleMatchState state, NSArray<HiddenRolePlayerRecord *> * _Nullable records, NSError * _Nullable error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
@@ -93,11 +106,14 @@
 }
 
 - (NSArray<HiddenRolePlayerRecord *> *)visibleRecords {
+    if (!self.showAllPlayerRoles) {
+        return @[];
+    }
     return [self.repository filteredRecordsWithQuery:self.searchQuery];
 }
 
 - (nullable HiddenRolePlayerRecord *)selectedRecord {
-    if (self.selectedPlayerId.length == 0) {
+    if (!self.showAllPlayerRoles || self.selectedPlayerId.length == 0) {
         return nil;
     }
     for (HiddenRolePlayerRecord *record in [self.repository allRecords]) {

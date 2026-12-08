@@ -8,6 +8,8 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
 @property (nonatomic, assign, readwrite) AdsEntitlementErrorCode lastErrorCode;
 @property (nonatomic, assign, readwrite) BOOL isChecking;
 @property (nonatomic, copy, readwrite) NSString *verificationDetail;
+@property (nonatomic, copy, readwrite) NSString *testStatusText;
+@property (nonatomic, copy, readwrite) NSString *errorReasonText;
 @end
 
 @implementation AdsEntitlementService
@@ -15,22 +17,51 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
 - (instancetype)init {
     self = [super init];
     if (self) {
+        _adsControlEnabled = NO;
         _currentState = AdsEntitlementStateUnavailable;
         _lastErrorCode = AdsEntitlementErrorNone;
         _isChecking = NO;
-        _verificationDetail = @"Not verified yet";
+        _verificationDetail = @"Real entitlement: Unchecked (Game Store / PlayFab)";
+        _testStatusText = @"Test Mode: OFF";
+        _errorReasonText = @"Ads Control is OFF. Game ads follow official DataAdmin state.";
     }
     return self;
 }
 
+- (void)setAdsControlEnabled:(BOOL)adsControlEnabled {
+    _adsControlEnabled = adsControlEnabled;
+    if (!adsControlEnabled) {
+        self.isChecking = NO;
+        self.testStatusText = @"Test Mode: OFF";
+        self.errorReasonText = @"Ads Control is OFF. Test override inactive.";
+    } else {
+        self.testStatusText = @"Test Mode: ON (Pending bridge check)";
+    }
+}
+
 - (void)verifyWithCompletion:(void (^)(AdsEntitlementState state, NSString *detail))completion {
+    if (!self.adsControlEnabled) {
+        self.isChecking = NO;
+        self.currentState = AdsEntitlementStateUnavailable;
+        self.lastErrorCode = AdsEntitlementErrorNone;
+        self.testStatusText = @"Test Mode: OFF";
+        self.verificationDetail = @"Real entitlement: Managed by Wolvesville Store";
+        self.errorReasonText = @"Turn ON Ads Control to test authorized bridge availability.";
+        if (completion) {
+            completion(self.currentState, self.verificationDetail);
+        }
+        return;
+    }
+
     if (self.isChecking) {
         return;
     }
     self.isChecking = YES;
     self.currentState = AdsEntitlementStateChecking;
     self.lastErrorCode = AdsEntitlementErrorNone;
-    self.verificationDetail = @"Checking network and entitlement...";
+    self.testStatusText = @"Test Mode: Checking authorized bridge...";
+    self.verificationDetail = @"Checking network & authorized Ads test bridge...";
+    self.errorReasonText = @"Verifying...";
 
     if (@available(iOS 12.0, *)) {
         nw_path_monitor_t monitor = nw_path_monitor_create();
@@ -38,7 +69,7 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
         __weak typeof(self) weakSelf = self;
         __block BOOL handled = NO;
 
-        void (^finish)(AdsEntitlementState, AdsEntitlementErrorCode, NSString *) = ^(AdsEntitlementState state, AdsEntitlementErrorCode err, NSString *detail) {
+        void (^finish)(AdsEntitlementState, AdsEntitlementErrorCode, NSString *, NSString *, NSString *) = ^(AdsEntitlementState state, AdsEntitlementErrorCode err, NSString *detail, NSString *testText, NSString *errText) {
             if (handled) return;
             handled = YES;
             nw_path_monitor_cancel(monitor);
@@ -48,6 +79,8 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
             strongSelf.currentState = state;
             strongSelf.lastErrorCode = err;
             strongSelf.verificationDetail = detail;
+            strongSelf.testStatusText = testText;
+            strongSelf.errorReasonText = errText;
             if (completion) {
                 completion(strongSelf.currentState, strongSelf.verificationDetail);
             }
@@ -56,22 +89,36 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
         nw_path_monitor_set_update_handler(monitor, ^(nw_path_t _Nonnull path) {
             nw_path_status_t status = nw_path_get_status(path);
             if (status != nw_path_status_satisfied) {
-                finish(AdsEntitlementStateUnavailable, AdsEntitlementErrorOffline, @"Offline: cannot reach PlayFab / hlo.vn");
+                finish(AdsEntitlementStateUnavailable,
+                       AdsEntitlementErrorOffline,
+                       @"Offline: No network connection",
+                       @"Test Mode: Offline",
+                       @"Network unreachable; cannot query PlayFab / test bridge.");
             } else {
-                // Standalone dylib does not hook IL2CPP DataAdmin::IsAllowShowInterstitialAds or spoof PlayFabCustomDataKey.RemoveAds.
-                finish(AdsEntitlementStateUnavailable, AdsEntitlementErrorNoServerBridge, @"Standalone dylib: check Remove Ads inside game Store");
+                // Standalone dylib never spoofs PlayFabCustomDataKey.RemoveAds or hooks DataAdmin without authorized API.
+                finish(AdsEntitlementStateUnavailable,
+                       AdsEntitlementErrorNoServerBridge,
+                       @"Real entitlement: Managed by Game Store",
+                       @"Test Mode: Blocked (No Ads Test API)",
+                       @"Requires Wolvesville authorized test API/entitlement bridge. Never spoofed.");
             }
         });
         nw_path_monitor_start(monitor);
 
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kEntitlementVerifyTimeoutSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            finish(AdsEntitlementStateUnavailable, AdsEntitlementErrorTimeout, @"Timed out verifying network status");
+            finish(AdsEntitlementStateUnavailable,
+                   AdsEntitlementErrorTimeout,
+                   @"Timed out checking network",
+                   @"Test Mode: Timeout",
+                   @"NWPathMonitor timed out after 5s.");
         });
     } else {
         self.isChecking = NO;
         self.currentState = AdsEntitlementStateUnavailable;
         self.lastErrorCode = AdsEntitlementErrorUnsupportedOS;
         self.verificationDetail = @"iOS 12+ required for NWPathMonitor";
+        self.testStatusText = @"Test Mode: Unsupported OS";
+        self.errorReasonText = @"NWPathMonitor requires iOS 12.0+.";
         if (completion) {
             completion(self.currentState, self.verificationDetail);
         }

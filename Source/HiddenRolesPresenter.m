@@ -58,8 +58,9 @@
 
 - (NSString *)formatRowTitleForRecord:(HiddenRolePlayerRecord *)record {
     NSString *name = (record.displayName.length > 0) ? record.displayName : record.playerId;
+    NSString *scope = record.isLocalPlayer ? @" [YOU]" : @"";
     NSString *role = (record.roleDisplayName.length > 0) ? record.roleDisplayName : @"Unknown";
-    return [NSString stringWithFormat:@"%@  —  %@", name, role];
+    return [NSString stringWithFormat:@"%@%@ - %@", name, scope, role];
 }
 
 - (NSString *)formatRowSubtitleForRecord:(HiddenRolePlayerRecord *)record {
@@ -76,6 +77,7 @@
     NSString *ts = record.timestamp ? [self.timeFormatter stringFromDate:record.timestamp] : @"N/A";
     return [NSString stringWithFormat:
             @"Player: %@ (%@)\n"
+            @"Account: %@\n"
             @"Role: %@ (%@)\n"
             @"Faction: %@\n"
             @"Status: %@\n"
@@ -84,6 +86,7 @@
             @"Updated: %@",
             record.displayName ?: @"Unknown",
             record.playerId ?: @"-",
+            record.isLocalPlayer ? @"Current Account" : @"Other Player",
             record.roleDisplayName ?: @"Unknown",
             record.roleId ?: @"unknown",
             record.faction ?: @"Unknown",

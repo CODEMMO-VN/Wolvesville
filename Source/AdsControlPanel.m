@@ -8,6 +8,9 @@
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
 @property (nonatomic, assign) CGFloat targetOpacity;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UIButton *minimizeButton;
+@property (nonatomic, strong) UIButton *closeButton;
 @property (nonatomic, strong) UISegmentedControl *tabControl;
 @property (nonatomic, strong) UIScrollView *bodyScrollView;
 @property (nonatomic, strong) UIView *dashboardPage;
@@ -16,35 +19,41 @@
 @property (nonatomic, strong) UIView *logsPage;
 @property (nonatomic, strong) UIView *testPage;
 
-// Dashboard labels
+@property (nonatomic, strong) NSMutableArray<UIView *> *cardViews;
+@property (nonatomic, strong) NSMutableArray<UILabel *> *primaryLabels;
+@property (nonatomic, strong) NSMutableArray<UILabel *> *secondaryLabels;
+@property (nonatomic, strong) NSMutableArray<UIButton *> *actionButtons;
+
+// Dash
 @property (nonatomic, strong) UILabel *versionValue;
 @property (nonatomic, strong) UILabel *initializationValue;
 @property (nonatomic, strong) UILabel *runtimeValue;
 @property (nonatomic, strong) UILabel *connectionValue;
-@property (nonatomic, strong) UILabel *lastCheckValue;
 @property (nonatomic, strong) UILabel *diagSummaryValue;
 
-// Settings controls
+// Set
 @property (nonatomic, strong) UISwitch *launcherToggleSwitch;
 @property (nonatomic, strong) UISegmentedControl *sizeControl;
 @property (nonatomic, strong) UISlider *opacitySlider;
 @property (nonatomic, strong) UILabel *opacityValueLabel;
+@property (nonatomic, strong) UISegmentedControl *themeControl;
 
-// Ads Status controls
-@property (nonatomic, strong) UIView *statusDot;
+// Ads
+@property (nonatomic, strong) UISwitch *adsControlSwitch;
 @property (nonatomic, strong) UILabel *entitlementLabel;
+@property (nonatomic, strong) UILabel *adsTestStatusLabel;
 @property (nonatomic, strong) UILabel *detailLabel;
 @property (nonatomic, strong) UIButton *refreshButton;
 
-// Diagnostics controls
+// Logs
 @property (nonatomic, strong) UITextView *logsTextView;
 @property (nonatomic, strong) UILabel *clipboardFeedbackLabel;
 
-// TEST (Hidden Roles) controls
+// TEST (Hidden Roles)
+@property (nonatomic, strong) UISwitch *showRolesSwitch;
 @property (nonatomic, strong) UILabel *testSessionLabel;
 @property (nonatomic, strong) UILabel *testSourceLabel;
 @property (nonatomic, strong) UILabel *testPlayersLabel;
-@property (nonatomic, strong) UILabel *testDiagLabel;
 @property (nonatomic, strong) UITextField *testSearchField;
 @property (nonatomic, strong) UITableView *testPlayerTable;
 @property (nonatomic, strong) UILabel *testEmptyLabel;
@@ -65,28 +74,34 @@
 - (UIView *)makeCardWithFrame:(CGRect)frame;
 - (UILabel *)addRow:(NSString *)prefix atY:(CGFloat)y cardW:(CGFloat)cardW inParent:(UIView *)parent;
 - (UIButton *)makeHeaderButtonWithTitle:(NSString *)title frame:(CGRect)frame;
-- (UIButton *)makeActionButton:(NSString *)title accent:(UIColor *)accent frame:(CGRect)frame;
+- (UIButton *)makeActionButton:(NSString *)title frame:(CGRect)frame;
+- (void)styleSwitch:(UISwitch *)sw;
+- (void)styleSegmented:(UISegmentedControl *)seg;
 @end
 
 @implementation AdsControlPanel
 
 - (instancetype)initWithContainerBounds:(CGRect)bounds opacity:(CGFloat)opacity {
-    CGFloat width = MIN(304.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
-    CGFloat height = MIN(336.0, MAX(220.0, CGRectGetHeight(bounds) - 24.0));
+    CGFloat width = MIN(308.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
+    CGFloat height = MIN(356.0, MAX(220.0, CGRectGetHeight(bounds) - 24.0));
     self = [super initWithFrame:CGRectMake(0, 0, width, height)];
     if (self) {
         _targetOpacity = MIN(MAX(opacity, 0.75), 1.0);
-        self.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
-        self.layer.cornerRadius = 14.0;
+        _cardViews = [NSMutableArray array];
+        _primaryLabels = [NSMutableArray array];
+        _secondaryLabels = [NSMutableArray array];
+        _actionButtons = [NSMutableArray array];
+
+        self.layer.cornerRadius = 12.0;
         self.layer.borderWidth = 1.0;
-        self.layer.borderColor = [[AdsOverlayTheme accentCyanColor] colorWithAlphaComponent:0.55].CGColor;
         self.layer.shadowColor = [UIColor blackColor].CGColor;
-        self.layer.shadowOpacity = 0.60f;
-        self.layer.shadowRadius = 14.0;
+        self.layer.shadowOpacity = 0.45f;
+        self.layer.shadowRadius = 12.0;
         self.layer.shadowOffset = CGSizeMake(0, 6);
-        self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:14.0].CGPath;
+        self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:12.0].CGPath;
 
         [self buildLayoutWithWidth:width height:height];
+        [self applyTheme];
     }
     return self;
 }
@@ -107,29 +122,22 @@
     logoView.clipsToBounds = YES;
     [header addSubview:logoView];
 
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(44.0, 11.0, width - 114.0, 20.0)];
-    title.text = @"ADS CONTROL";
-    title.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
-    title.textColor = [AdsOverlayTheme accentCyanColor];
-    [header addSubview:title];
+    _titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(44.0, 11.0, width - 114.0, 20.0)];
+    _titleLabel.text = @"ADS CONTROL";
+    _titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
+    [header addSubview:_titleLabel];
 
-    UIButton *minBtn = [self makeHeaderButtonWithTitle:@"_" frame:CGRectMake(width - 62.0, 8.0, 26.0, 26.0)];
-    [minBtn addTarget:self action:@selector(handleMinimize) forControlEvents:UIControlEventTouchUpInside];
-    [header addSubview:minBtn];
+    _minimizeButton = [self makeHeaderButtonWithTitle:@"_" frame:CGRectMake(width - 62.0, 8.0, 26.0, 26.0)];
+    [_minimizeButton addTarget:self action:@selector(handleMinimize) forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:_minimizeButton];
 
-    UIButton *closeBtn = [self makeHeaderButtonWithTitle:@"X" frame:CGRectMake(width - 32.0, 8.0, 26.0, 26.0)];
-    [closeBtn addTarget:self action:@selector(handleClose) forControlEvents:UIControlEventTouchUpInside];
-    [header addSubview:closeBtn];
+    _closeButton = [self makeHeaderButtonWithTitle:@"X" frame:CGRectMake(width - 32.0, 8.0, 26.0, 26.0)];
+    [_closeButton addTarget:self action:@selector(handleClose) forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:_closeButton];
 
     _tabControl = [[UISegmentedControl alloc] initWithItems:@[@"Dash", @"Set", @"Ads", @"Logs", @"TEST"]];
     _tabControl.frame = CGRectMake(12.0, 44.0, width - 24.0, 28.0);
     _tabControl.selectedSegmentIndex = 0;
-    _tabControl.backgroundColor = [AdsOverlayTheme cardBackgroundColor];
-    if (@available(iOS 13.0, *)) {
-        _tabControl.selectedSegmentTintColor = [[AdsOverlayTheme accentCyanColor] colorWithAlphaComponent:0.24];
-    }
-    [_tabControl setTitleTextAttributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor], NSFontAttributeName: [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
-    [_tabControl setTitleTextAttributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme accentCyanColor], NSFontAttributeName: [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold]} forState:UIControlStateSelected];
     [_tabControl addTarget:self action:@selector(handleTabChanged:) forControlEvents:UIControlEventValueChanged];
     [self addSubview:_tabControl];
 
@@ -149,222 +157,296 @@
 }
 
 - (void)buildDashboardPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _dashboardPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 236.0)];
+    _dashboardPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 240.0)];
     UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 212.0)];
     [_dashboardPage addSubview:card];
 
-    CGFloat y = 10.0;
-    _versionValue = [self addRow:@"Version:" atY:y cardW:cardW inParent:card]; y += 30.0;
-    _initializationValue = [self addRow:@"Initialization:" atY:y cardW:cardW inParent:card]; y += 30.0;
-    _runtimeValue = [self addRow:@"Runtime:" atY:y cardW:cardW inParent:card]; y += 30.0;
-    _connectionValue = [self addRow:@"Connection:" atY:y cardW:cardW inParent:card]; y += 30.0;
-    _lastCheckValue = [self addRow:@"Last Check:" atY:y cardW:cardW inParent:card]; y += 30.0;
+    CGFloat y = 14.0;
+    _versionValue = [self addRow:@"Version:" atY:y cardW:cardW inParent:card]; y += 36.0;
+    _initializationValue = [self addRow:@"Initialization:" atY:y cardW:cardW inParent:card]; y += 36.0;
+    _runtimeValue = [self addRow:@"Runtime:" atY:y cardW:cardW inParent:card]; y += 36.0;
+    _connectionValue = [self addRow:@"Connection:" atY:y cardW:cardW inParent:card]; y += 36.0;
     _diagSummaryValue = [self addRow:@"Diagnostics:" atY:y cardW:cardW inParent:card];
     [_bodyScrollView addSubview:_dashboardPage];
 }
 
 - (void)buildSettingsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _settingsPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 236.0)];
-    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 212.0)];
+    _settingsPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 276.0)];
+    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 260.0)];
     [_settingsPage addSubview:card];
 
     UILabel *visLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 12.0, cardW - 80.0, 22.0)];
-    visLbl.text = @"Show Floating Launcher";
+    visLbl.text = @"Floating Launcher";
     visLbl.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
-    visLbl.textColor = [AdsOverlayTheme textPrimaryColor];
+    [self.primaryLabels addObject:visLbl];
     [card addSubview:visLbl];
 
     _launcherToggleSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    _launcherToggleSwitch.onTintColor = [AdsOverlayTheme accentCyanColor];
     _launcherToggleSwitch.transform = CGAffineTransformMakeScale(0.78, 0.78);
     _launcherToggleSwitch.center = CGPointMake(cardW - 34.0, 23.0);
     [_launcherToggleSwitch addTarget:self action:@selector(handleToggleChanged:) forControlEvents:UIControlEventValueChanged];
     [card addSubview:_launcherToggleSwitch];
 
-    UILabel *sizeLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 48.0, cardW - 24.0, 18.0)];
+    UILabel *sizeLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 44.0, cardW - 24.0, 16.0)];
     sizeLbl.text = @"Launcher Size";
-    sizeLbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    sizeLbl.textColor = [AdsOverlayTheme textSecondaryColor];
+    sizeLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    [self.secondaryLabels addObject:sizeLbl];
     [card addSubview:sizeLbl];
 
     _sizeControl = [[UISegmentedControl alloc] initWithItems:@[@"44pt", @"48pt", @"56pt"]];
-    _sizeControl.frame = CGRectMake(12.0, 70.0, cardW - 24.0, 28.0);
+    _sizeControl.frame = CGRectMake(12.0, 62.0, cardW - 24.0, 26.0);
     [_sizeControl addTarget:self action:@selector(handleSizeChanged:) forControlEvents:UIControlEventValueChanged];
     [card addSubview:_sizeControl];
 
-    _opacityValueLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 110.0, cardW - 24.0, 18.0)];
-    _opacityValueLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    _opacityValueLabel.textColor = [AdsOverlayTheme textSecondaryColor];
+    _opacityValueLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 96.0, cardW - 24.0, 16.0)];
+    _opacityValueLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    [self.secondaryLabels addObject:_opacityValueLabel];
     [card addSubview:_opacityValueLabel];
 
-    _opacitySlider = [[UISlider alloc] initWithFrame:CGRectMake(12.0, 130.0, cardW - 24.0, 26.0)];
+    _opacitySlider = [[UISlider alloc] initWithFrame:CGRectMake(12.0, 114.0, cardW - 24.0, 24.0)];
     _opacitySlider.minimumValue = 0.75f;
     _opacitySlider.maximumValue = 1.00f;
-    _opacitySlider.minimumTrackTintColor = [AdsOverlayTheme accentCyanColor];
     [_opacitySlider addTarget:self action:@selector(handleOpacityChanged:) forControlEvents:UIControlEventValueChanged];
     [card addSubview:_opacitySlider];
 
-    UIButton *resetBtn = [self makeActionButton:@"Reset Defaults" accent:[AdsOverlayTheme accentGoldColor] frame:CGRectMake(12.0, 168.0, cardW - 24.0, 32.0)];
+    UILabel *themeLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 146.0, cardW - 24.0, 16.0)];
+    themeLbl.text = @"Theme";
+    themeLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    [self.secondaryLabels addObject:themeLbl];
+    [card addSubview:themeLbl];
+
+    _themeControl = [[UISegmentedControl alloc] initWithItems:@[@"DARK", @"LIGHT"]];
+    _themeControl.frame = CGRectMake(12.0, 164.0, cardW - 24.0, 26.0);
+    [_themeControl addTarget:self action:@selector(handleThemeChanged:) forControlEvents:UIControlEventValueChanged];
+    [card addSubview:_themeControl];
+
+    UIButton *resetBtn = [self makeActionButton:@"Reset Defaults" frame:CGRectMake(12.0, 206.0, cardW - 24.0, 34.0)];
     [resetBtn addTarget:self action:@selector(handleResetSettings) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:resetBtn];
     [_bodyScrollView addSubview:_settingsPage];
 }
 
 - (void)buildAdsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _adsPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 236.0)];
-    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 212.0)];
+    _adsPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 250.0)];
+    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 232.0)];
     [_adsPage addSubview:card];
 
-    _statusDot = [[UIView alloc] initWithFrame:CGRectMake(12.0, 17.0, 8.0, 8.0)];
-    _statusDot.layer.cornerRadius = 4.0;
-    [card addSubview:_statusDot];
+    UILabel *swLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 12.0, cardW - 80.0, 22.0)];
+    swLbl.text = @"Ads Control";
+    swLbl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    [self.primaryLabels addObject:swLbl];
+    [card addSubview:swLbl];
 
-    _entitlementLabel = [[UILabel alloc] initWithFrame:CGRectMake(26.0, 12.0, cardW - 38.0, 18.0)];
-    _entitlementLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    _entitlementLabel.textColor = [AdsOverlayTheme textPrimaryColor];
+    _adsControlSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+    _adsControlSwitch.transform = CGAffineTransformMakeScale(0.78, 0.78);
+    _adsControlSwitch.center = CGPointMake(cardW - 34.0, 23.0);
+    [_adsControlSwitch addTarget:self action:@selector(handleAdsControlSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+    [card addSubview:_adsControlSwitch];
+
+    _entitlementLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 44.0, cardW - 24.0, 20.0)];
+    _entitlementLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+    [self.primaryLabels addObject:_entitlementLabel];
     [card addSubview:_entitlementLabel];
 
-    _detailLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 38.0, cardW - 24.0, 36.0)];
-    _detailLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
-    _detailLabel.textColor = [AdsOverlayTheme textSecondaryColor];
-    _detailLabel.numberOfLines = 2;
+    _adsTestStatusLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 68.0, cardW - 24.0, 20.0)];
+    _adsTestStatusLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    [self.secondaryLabels addObject:_adsTestStatusLabel];
+    [card addSubview:_adsTestStatusLabel];
+
+    _detailLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 94.0, cardW - 24.0, 72.0)];
+    _detailLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular];
+    _detailLabel.numberOfLines = 4;
+    [self.secondaryLabels addObject:_detailLabel];
     [card addSubview:_detailLabel];
 
-    _refreshButton = [self makeActionButton:@"Refresh Status" accent:[AdsOverlayTheme accentCyanColor] frame:CGRectMake(12.0, 120.0, cardW - 24.0, 34.0)];
+    _refreshButton = [self makeActionButton:@"Refresh Status" frame:CGRectMake(12.0, 182.0, cardW - 24.0, 34.0)];
     [_refreshButton addTarget:self action:@selector(handleRefresh) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:_refreshButton];
-
-    UIButton *buyBtn = [self makeActionButton:@"Official Remove Ads Info" accent:[AdsOverlayTheme accentGoldColor] frame:CGRectMake(12.0, 164.0, cardW - 24.0, 34.0)];
-    [buyBtn addTarget:self action:@selector(handleOpenPurchase) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:buyBtn];
     [_bodyScrollView addSubview:_adsPage];
 }
 
 - (void)buildLogsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _logsPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 236.0)];
-    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 212.0)];
+    _logsPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 240.0)];
+    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 224.0)];
     [_logsPage addSubview:card];
 
-    _logsTextView = [[UITextView alloc] initWithFrame:CGRectMake(8.0, 8.0, cardW - 16.0, 146.0)];
+    _logsTextView = [[UITextView alloc] initWithFrame:CGRectMake(8.0, 8.0, cardW - 16.0, 152.0)];
     _logsTextView.editable = NO;
-    _logsTextView.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
-    _logsTextView.textColor = [AdsOverlayTheme textSecondaryColor];
     _logsTextView.font = [UIFont fontWithName:@"Menlo" size:10.0] ?: [UIFont systemFontOfSize:10.0];
     _logsTextView.layer.cornerRadius = 6.0;
+    _logsTextView.layer.borderWidth = 0.8;
     [card addSubview:_logsTextView];
 
     CGFloat btnW = (cardW - 32.0) * 0.5;
-    UIButton *copyBtn = [self makeActionButton:@"Copy Logs" accent:[AdsOverlayTheme accentCyanColor] frame:CGRectMake(10.0, 162.0, btnW, 30.0)];
+    UIButton *copyBtn = [self makeActionButton:@"Copy Logs" frame:CGRectMake(10.0, 168.0, btnW, 30.0)];
     [copyBtn addTarget:self action:@selector(handleCopyLogs) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:copyBtn];
 
-    UIButton *clearBtn = [self makeActionButton:@"Clear Logs" accent:[AdsOverlayTheme accentGoldColor] frame:CGRectMake(22.0 + btnW, 162.0, btnW, 30.0)];
+    UIButton *clearBtn = [self makeActionButton:@"Clear Logs" frame:CGRectMake(22.0 + btnW, 168.0, btnW, 30.0)];
     [clearBtn addTarget:self action:@selector(handleClearLogs) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:clearBtn];
 
-    _clipboardFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 194.0, cardW - 20.0, 14.0)];
+    _clipboardFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 202.0, cardW - 20.0, 14.0)];
     _clipboardFeedbackLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightMedium];
-    _clipboardFeedbackLabel.textColor = [AdsOverlayTheme accentCyanColor];
     _clipboardFeedbackLabel.textAlignment = NSTextAlignmentCenter;
+    [self.secondaryLabels addObject:_clipboardFeedbackLabel];
     [card addSubview:_clipboardFeedbackLabel];
     [_bodyScrollView addSubview:_logsPage];
 }
 
 - (void)buildTestPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 404.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 424.0)];
     _testVisibleRecords = @[];
     _testPresenter = [[HiddenRolesPresenter alloc] init];
 
-    UIView *dashCard = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 114.0)];
+    UIView *dashCard = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 118.0)];
     [_testPage addSubview:dashCard];
 
-    CGFloat y = 8.0;
-    UILabel *hdr = [self addRow:@"HIDDEN ROLES DASHBOARD" atY:y cardW:cardW inParent:dashCard];
-    hdr.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
-    hdr.textColor = [AdsOverlayTheme accentGoldColor];
-    y += 20.0;
+    UILabel *toggleLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 10.0, cardW - 80.0, 22.0)];
+    toggleLbl.text = @"Show All Player Roles";
+    toggleLbl.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+    [self.primaryLabels addObject:toggleLbl];
+    [dashCard addSubview:toggleLbl];
 
-    _testSessionLabel = [self addRow:@"Session:" atY:y cardW:cardW inParent:dashCard]; y += 20.0;
-    _testSourceLabel = [self addRow:@"Source:" atY:y cardW:cardW inParent:dashCard]; y += 20.0;
-    _testPlayersLabel = [self addRow:@"Players:" atY:y cardW:cardW inParent:dashCard]; y += 20.0;
-    _testDiagLabel = [self addRow:@"Diagnostics:" atY:y cardW:cardW inParent:dashCard];
-    _testDiagLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightRegular];
-    _testDiagLabel.textColor = [AdsOverlayTheme textSecondaryColor];
+    _showRolesSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+    _showRolesSwitch.transform = CGAffineTransformMakeScale(0.78, 0.78);
+    _showRolesSwitch.center = CGPointMake(cardW - 34.0, 21.0);
+    [_showRolesSwitch addTarget:self action:@selector(handleShowRolesSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+    [dashCard addSubview:_showRolesSwitch];
 
-    UIView *listCard = [self makeCardWithFrame:CGRectMake(pad, 124.0, cardW, 146.0)];
+    _testSessionLabel = [self addRow:@"Match:" atY:38.0 cardW:cardW inParent:dashCard];
+    _testSourceLabel = [self addRow:@"Source:" atY:62.0 cardW:cardW inParent:dashCard];
+    _testPlayersLabel = [self addRow:@"Players:" atY:86.0 cardW:cardW inParent:dashCard];
+
+    UIView *listCard = [self makeCardWithFrame:CGRectMake(pad, 128.0, cardW, 152.0)];
     [_testPage addSubview:listCard];
 
-    _testSearchField = [[UITextField alloc] initWithFrame:CGRectMake(10.0, 8.0, cardW - 20.0, 26.0)];
-    _testSearchField.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.06];
-    _testSearchField.textColor = [AdsOverlayTheme textPrimaryColor];
+    _testSearchField = [[UITextField alloc] initWithFrame:CGRectMake(10.0, 8.0, cardW - 20.0, 28.0)];
     _testSearchField.font = [UIFont systemFontOfSize:11.0];
     _testSearchField.layer.cornerRadius = 6.0;
     _testSearchField.layer.borderWidth = 0.8;
-    _testSearchField.layer.borderColor = [[AdsOverlayTheme accentCyanColor] colorWithAlphaComponent:0.25].CGColor;
-    _testSearchField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@" Search player, role, or ID..."
-                                                                            attributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor]}];
+    _testSearchField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8.0, 28.0)];
+    _testSearchField.leftViewMode = UITextFieldViewModeAlways;
     _testSearchField.returnKeyType = UIReturnKeyDone;
     _testSearchField.clearButtonMode = UITextFieldViewModeWhileEditing;
     _testSearchField.delegate = self;
     [_testSearchField addTarget:self action:@selector(handleTestSearchEdited:) forControlEvents:UIControlEventEditingChanged];
     [listCard addSubview:_testSearchField];
 
-    _testPlayerTable = [[UITableView alloc] initWithFrame:CGRectMake(10.0, 40.0, cardW - 20.0, 98.0) style:UITableViewStylePlain];
+    _testPlayerTable = [[UITableView alloc] initWithFrame:CGRectMake(10.0, 42.0, cardW - 20.0, 102.0) style:UITableViewStylePlain];
     _testPlayerTable.backgroundColor = [UIColor clearColor];
-    _testPlayerTable.separatorColor = [UIColor colorWithWhite:1.0 alpha:0.08];
     _testPlayerTable.dataSource = self;
     _testPlayerTable.delegate = self;
     _testPlayerTable.rowHeight = 36.0;
     [listCard addSubview:_testPlayerTable];
 
-    _testEmptyLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 56.0, cardW - 24.0, 56.0)];
-    _testEmptyLabel.text = @"No authorized role data available.\nRoles remain Unknown.";
+    _testEmptyLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 56.0, cardW - 24.0, 66.0)];
     _testEmptyLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular];
-    _testEmptyLabel.textColor = [AdsOverlayTheme textSecondaryColor];
     _testEmptyLabel.textAlignment = NSTextAlignmentCenter;
     _testEmptyLabel.numberOfLines = 3;
+    [self.secondaryLabels addObject:_testEmptyLabel];
     [listCard addSubview:_testEmptyLabel];
 
-    UIView *detailCard = [self makeCardWithFrame:CGRectMake(pad, 276.0, cardW, 122.0)];
+    UIView *detailCard = [self makeCardWithFrame:CGRectMake(pad, 286.0, cardW, 130.0)];
     [_testPage addSubview:detailCard];
 
-    _testDetailTextView = [[UITextView alloc] initWithFrame:CGRectMake(8.0, 6.0, cardW - 16.0, 64.0)];
-    _testDetailTextView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.25];
-    _testDetailTextView.textColor = [AdsOverlayTheme textPrimaryColor];
+    _testDetailTextView = [[UITextView alloc] initWithFrame:CGRectMake(8.0, 8.0, cardW - 16.0, 68.0)];
     _testDetailTextView.font = [UIFont fontWithName:@"Menlo" size:9.5] ?: [UIFont systemFontOfSize:9.5];
     _testDetailTextView.editable = NO;
     _testDetailTextView.layer.cornerRadius = 6.0;
+    _testDetailTextView.layer.borderWidth = 0.8;
     [detailCard addSubview:_testDetailTextView];
 
     CGFloat btnW = (cardW - 32.0) / 3.0;
-    _testRefreshButton = [self makeActionButton:@"Refresh"
-                                         accent:[AdsOverlayTheme accentCyanColor]
-                                          frame:CGRectMake(10.0, 76.0, btnW, 28.0)];
+    _testRefreshButton = [self makeActionButton:@"Refresh" frame:CGRectMake(10.0, 82.0, btnW, 28.0)];
     _testRefreshButton.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     [_testRefreshButton addTarget:self action:@selector(handleTestRefresh) forControlEvents:UIControlEventTouchUpInside];
     [detailCard addSubview:_testRefreshButton];
 
-    UIButton *clearBtn = [self makeActionButton:@"Clear"
-                                         accent:[AdsOverlayTheme accentGoldColor]
-                                          frame:CGRectMake(16.0 + btnW, 76.0, btnW, 28.0)];
+    UIButton *clearBtn = [self makeActionButton:@"Clear" frame:CGRectMake(16.0 + btnW, 82.0, btnW, 28.0)];
     clearBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     [clearBtn addTarget:self action:@selector(handleTestClear) forControlEvents:UIControlEventTouchUpInside];
     [detailCard addSubview:clearBtn];
 
-    UIButton *exportBtn = [self makeActionButton:@"Export"
-                                          accent:[AdsOverlayTheme statusActiveColor]
-                                           frame:CGRectMake(22.0 + btnW * 2.0, 76.0, btnW, 28.0)];
+    UIButton *exportBtn = [self makeActionButton:@"Export" frame:CGRectMake(22.0 + btnW * 2.0, 82.0, btnW, 28.0)];
     exportBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     [exportBtn addTarget:self action:@selector(handleTestExport) forControlEvents:UIControlEventTouchUpInside];
     [detailCard addSubview:exportBtn];
 
-    _testExportFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 106.0, cardW - 20.0, 13.0)];
+    _testExportFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 112.0, cardW - 20.0, 13.0)];
     _testExportFeedbackLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightMedium];
-    _testExportFeedbackLabel.textColor = [AdsOverlayTheme accentCyanColor];
     _testExportFeedbackLabel.textAlignment = NSTextAlignmentCenter;
+    [self.secondaryLabels addObject:_testExportFeedbackLabel];
     [detailCard addSubview:_testExportFeedbackLabel];
 
     [_bodyScrollView addSubview:_testPage];
+}
+
+- (void)applyTheme {
+    self.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
+    self.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+    self.titleLabel.textColor = [AdsOverlayTheme textPrimaryColor];
+
+    for (UIButton *hdrBtn in @[self.minimizeButton, self.closeButton]) {
+        hdrBtn.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
+        hdrBtn.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+        [hdrBtn setTitleColor:[AdsOverlayTheme textPrimaryColor] forState:UIControlStateNormal];
+    }
+
+    [self styleSegmented:self.tabControl];
+    [self styleSegmented:self.sizeControl];
+    [self styleSegmented:self.themeControl];
+
+    for (UIView *card in self.cardViews) {
+        card.backgroundColor = [AdsOverlayTheme cardBackgroundColor];
+        card.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+    }
+    for (UILabel *lbl in self.primaryLabels) {
+        lbl.textColor = [AdsOverlayTheme textPrimaryColor];
+    }
+    for (UILabel *lbl in self.secondaryLabels) {
+        lbl.textColor = [AdsOverlayTheme textSecondaryColor];
+    }
+    for (UIButton *btn in self.actionButtons) {
+        btn.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
+        btn.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+        [btn setTitleColor:[AdsOverlayTheme textPrimaryColor] forState:UIControlStateNormal];
+    }
+
+    [self styleSwitch:self.launcherToggleSwitch];
+    [self styleSwitch:self.adsControlSwitch];
+    [self styleSwitch:self.showRolesSwitch];
+
+    self.opacitySlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
+    self.opacitySlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
+
+    for (UITextView *tv in @[self.logsTextView, self.testDetailTextView]) {
+        tv.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
+        tv.textColor = [AdsOverlayTheme textPrimaryColor];
+        tv.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+    }
+
+    self.testSearchField.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
+    self.testSearchField.textColor = [AdsOverlayTheme textPrimaryColor];
+    self.testSearchField.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+    self.testSearchField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search player, role, or ID..."
+                                                                                attributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor]}];
+    self.testPlayerTable.separatorColor = [AdsOverlayTheme borderColor];
+    [self.testPlayerTable reloadData];
+}
+
+- (void)styleSwitch:(UISwitch *)sw {
+    sw.onTintColor = [AdsOverlayTheme switchOnTintColor];
+    sw.thumbTintColor = [AdsOverlayTheme switchThumbColor];
+}
+
+- (void)styleSegmented:(UISegmentedControl *)seg {
+    seg.backgroundColor = [AdsOverlayTheme cardBackgroundColor];
+    if (@available(iOS 13.0, *)) {
+        seg.selectedSegmentTintColor = [AdsOverlayTheme surfaceElevatedColor];
+    }
+    [seg setTitleTextAttributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor], NSFontAttributeName: [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium]} forState:UIControlStateNormal];
+    [seg setTitleTextAttributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textPrimaryColor], NSFontAttributeName: [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold]} forState:UIControlStateSelected];
 }
 
 - (void)showTabIndex:(NSInteger)idx {
@@ -373,7 +455,10 @@
     self.adsPage.hidden = (idx != 2);
     self.logsPage.hidden = (idx != 3);
     self.testPage.hidden = (idx != 4);
-    CGFloat contentH = (idx == 4) ? 404.0 : 236.0;
+    CGFloat contentH = 244.0;
+    if (idx == 1) contentH = 276.0;
+    else if (idx == 2) contentH = 250.0;
+    else if (idx == 4) contentH = 424.0;
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
 
@@ -383,19 +468,17 @@
 
 - (UIView *)makeCardWithFrame:(CGRect)frame {
     UIView *card = [[UIView alloc] initWithFrame:frame];
-    card.backgroundColor = [AdsOverlayTheme cardBackgroundColor];
     card.layer.cornerRadius = 10.0;
     card.layer.borderWidth = 1.0;
-    card.layer.borderColor = [[AdsOverlayTheme accentCyanColor] colorWithAlphaComponent:0.20].CGColor;
+    [self.cardViews addObject:card];
     return card;
 }
 
 - (UILabel *)addRow:(NSString *)prefix atY:(CGFloat)y cardW:(CGFloat)cardW inParent:(UIView *)parent {
     UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, y, cardW - 24.0, 22.0)];
     lbl.text = prefix;
-    lbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
-    lbl.textColor = [AdsOverlayTheme textPrimaryColor];
-    lbl.lineBreakMode = NSLineBreakByTruncatingTail;
+    lbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightRegular];
+    [self.primaryLabels addObject:lbl];
     [parent addSubview:lbl];
     return lbl;
 }
@@ -403,24 +486,21 @@
 - (UIButton *)makeHeaderButtonWithTitle:(NSString *)title frame:(CGRect)frame {
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     btn.frame = frame;
-    btn.backgroundColor = [AdsOverlayTheme cardBackgroundColor];
-    btn.layer.cornerRadius = 6.0;
     [btn setTitle:title forState:UIControlStateNormal];
-    [btn setTitleColor:[AdsOverlayTheme textPrimaryColor] forState:UIControlStateNormal];
-    btn.titleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
+    btn.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightBold];
+    btn.layer.cornerRadius = 6.0;
+    btn.layer.borderWidth = 1.0;
     return btn;
 }
 
-- (UIButton *)makeActionButton:(NSString *)title accent:(UIColor *)accent frame:(CGRect)frame {
+- (UIButton *)makeActionButton:(NSString *)title frame:(CGRect)frame {
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     btn.frame = frame;
-    btn.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
+    [btn setTitle:title forState:UIControlStateNormal];
+    btn.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     btn.layer.cornerRadius = 8.0;
     btn.layer.borderWidth = 1.0;
-    btn.layer.borderColor = [accent colorWithAlphaComponent:0.55].CGColor;
-    [btn setTitle:title forState:UIControlStateNormal];
-    [btn setTitleColor:accent forState:UIControlStateNormal];
-    btn.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+    [self.actionButtons addObject:btn];
     return btn;
 }
 
@@ -434,8 +514,7 @@
     self.initializationValue.text = @"Initialization: Active (UIKit Overlay)";
     self.runtimeValue.text = runtimeOk ? @"Runtime: Attached to KeyWindow" : @"Runtime: Pending Window";
     self.connectionValue.text = [NSString stringWithFormat:@"Connection: %@",
-                                 entitlement.lastErrorCode == AdsEntitlementErrorOffline ? @"Offline" : @"Checked / Reachable"];
-    self.lastCheckValue.text = [NSString stringWithFormat:@"Last Check: %@", presenter.lastUpdatedString];
+                                 entitlement.lastErrorCode == AdsEntitlementErrorOffline ? @"Offline" : @"Network Checked"];
     self.diagSummaryValue.text = [NSString stringWithFormat:@"Diagnostics: %lu events", (unsigned long)[logger entryCount]];
 
     self.launcherToggleSwitch.on = settings.launcherVisible;
@@ -443,41 +522,42 @@
     self.sizeControl.selectedSegmentIndex = (sz <= 45.0) ? 0 : (sz >= 53.0 ? 2 : 1);
     self.opacitySlider.value = (float)settings.menuOpacity;
     self.opacityValueLabel.text = [NSString stringWithFormat:@"Menu Opacity: %.0f%%", settings.menuOpacity * 100.0];
+    self.themeControl.selectedSegmentIndex = settings.isDarkTheme ? 0 : 1;
     self.targetOpacity = settings.menuOpacity;
     if (self.superview) {
         self.alpha = self.targetOpacity;
     }
 
+    self.adsControlSwitch.on = settings.adsControlEnabled;
     NSString *stateStr = [presenter labelForEntitlementState:entitlement.currentState];
-    self.entitlementLabel.text = [NSString stringWithFormat:@"Remove Ads: %@", stateStr];
-    self.detailLabel.text = entitlement.verificationDetail;
+    self.entitlementLabel.text = [NSString stringWithFormat:@"Actual Status: %@", stateStr];
+    self.adsTestStatusLabel.text = entitlement.testStatusText;
+    self.detailLabel.text = [NSString stringWithFormat:@"%@\n%@", entitlement.verificationDetail, entitlement.errorReasonText];
     self.refreshButton.enabled = !entitlement.isChecking;
     self.refreshButton.alpha = entitlement.isChecking ? 0.55 : 1.0;
 
-    switch (entitlement.currentState) {
-        case AdsEntitlementStateActive: self.statusDot.backgroundColor = [AdsOverlayTheme statusActiveColor]; break;
-        case AdsEntitlementStateInactive: self.statusDot.backgroundColor = [AdsOverlayTheme statusInactiveColor]; break;
-        case AdsEntitlementStateChecking: self.statusDot.backgroundColor = [AdsOverlayTheme accentCyanColor]; break;
-        default: self.statusDot.backgroundColor = [AdsOverlayTheme statusUnavailableColor]; break;
-    }
-
     self.logsTextView.text = [logger formattedLogs];
 
+    self.showRolesSwitch.on = hiddenRolesManager.showAllPlayerRoles;
     HiddenRolesDashboardViewModel *vm = [hiddenRolesManager currentDashboard];
-    self.testSessionLabel.text = [NSString stringWithFormat:@"Session: %@ | Match: %@ (%@)",
-                                  vm.sessionStatusText, vm.matchIdText, vm.matchStateText];
-    self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@ | Updated: %@",
-                                 vm.dataSourceStatusText, vm.lastUpdatedText];
+    self.testSessionLabel.text = [NSString stringWithFormat:@"Match: %@ (%@)", vm.matchIdText, vm.matchStateText];
+    self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@ | %@", vm.dataSourceStatusText, vm.lastUpdatedText];
     self.testPlayersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, Unknown: %@)",
                                   vm.playerCountText, vm.verifiedCountText, vm.unknownCountText];
-    self.testDiagLabel.text = vm.diagnosticsSummaryText;
 
-    self.testVisibleRecords = [hiddenRolesManager visibleRecords];
-    self.testEmptyLabel.hidden = (self.testVisibleRecords.count > 0);
+    if (!hiddenRolesManager.showAllPlayerRoles) {
+        self.testVisibleRecords = @[];
+        self.testEmptyLabel.hidden = NO;
+        self.testEmptyLabel.text = @"Show All Player Roles is OFF.\nRole display is hidden.";
+        self.testDetailTextView.text = @"Show All Player Roles is OFF. Turn ON to inspect player roles.";
+    } else {
+        self.testVisibleRecords = [hiddenRolesManager visibleRecords];
+        self.testEmptyLabel.hidden = (self.testVisibleRecords.count > 0);
+        self.testEmptyLabel.text = @"No authorized role data available.\nRoles remain Unknown.";
+        HiddenRolePlayerRecord *selected = [hiddenRolesManager selectedRecord];
+        self.testDetailTextView.text = [self.testPresenter formatDetailTextForRecord:selected];
+    }
     [self.testPlayerTable reloadData];
-
-    HiddenRolePlayerRecord *selected = [hiddenRolesManager selectedRecord];
-    self.testDetailTextView.text = [self.testPresenter formatDetailTextForRecord:selected];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {
@@ -561,8 +641,13 @@
 - (void)handleClose { if (self.onCloseTapped) self.onCloseTapped(); }
 - (void)handleMinimize { if (self.onMinimizeTapped) self.onMinimizeTapped(); }
 - (void)handleRefresh { if (self.onRefreshTapped) self.onRefreshTapped(); }
-- (void)handleOpenPurchase { if (self.onOpenPurchaseTapped) self.onOpenPurchaseTapped(); }
 - (void)handleResetSettings { if (self.onResetSettingsTapped) self.onResetSettingsTapped(); }
+- (void)handleAdsControlSwitchChanged:(UISwitch *)sender {
+    if (self.onAdsControlToggleChanged) self.onAdsControlToggleChanged(sender.isOn);
+}
+- (void)handleShowRolesSwitchChanged:(UISwitch *)sender {
+    if (self.onShowAllRolesToggleChanged) self.onShowAllRolesToggleChanged(sender.isOn);
+}
 - (void)handleTestRefresh { if (self.onTestRefreshTapped) self.onTestRefreshTapped(); }
 - (void)handleTestClear {
     self.testSearchField.text = @"";
@@ -579,39 +664,6 @@
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
     [textField resignFirstResponder];
     return YES;
-}
-
-#pragma mark - UITableViewDataSource & UITableViewDelegate
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return (NSInteger)self.testVisibleRecords.count;
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    static NSString *cellId = @"HiddenRoleCell";
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
-    if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
-        cell.backgroundColor = [UIColor clearColor];
-        cell.textLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
-        cell.textLabel.textColor = [AdsOverlayTheme textPrimaryColor];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
-        cell.detailTextLabel.textColor = [AdsOverlayTheme textSecondaryColor];
-        UIView *sel = [[UIView alloc] init];
-        sel.backgroundColor = [[AdsOverlayTheme accentCyanColor] colorWithAlphaComponent:0.18];
-        cell.selectedBackgroundView = sel;
-    }
-    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
-    cell.textLabel.text = [self.testPresenter formatRowTitleForRecord:record];
-    cell.detailTextLabel.text = [self.testPresenter formatRowSubtitleForRecord:record];
-    return cell;
-}
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
-    if (self.onTestPlayerSelected && record.playerId.length > 0) {
-        self.onTestPlayerSelected(record.playerId);
-    }
 }
 - (void)handleClearLogs {
     self.clipboardFeedbackLabel.text = @"Logs cleared";
@@ -631,11 +683,48 @@
         self.onLauncherSizeChanged(sizes[i]);
     }
 }
+- (void)handleThemeChanged:(UISegmentedControl *)sender {
+    BOOL isDark = (sender.selectedSegmentIndex == 0);
+    if (self.onThemeChanged) self.onThemeChanged(isDark);
+}
 - (void)handleOpacityChanged:(UISlider *)sender {
     self.targetOpacity = sender.value;
     self.alpha = sender.value;
     self.opacityValueLabel.text = [NSString stringWithFormat:@"Menu Opacity: %.0f%%", sender.value * 100.0];
     if (self.onMenuOpacityChanged) self.onMenuOpacityChanged(sender.value);
+}
+
+#pragma mark - UITableViewDataSource & UITableViewDelegate
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return (NSInteger)self.testVisibleRecords.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *cellId = @"HiddenRoleCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
+        cell.backgroundColor = [UIColor clearColor];
+        cell.textLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
+        cell.detailTextLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
+        cell.selectedBackgroundView = [[UIView alloc] init];
+    }
+    cell.textLabel.textColor = [AdsOverlayTheme textPrimaryColor];
+    cell.detailTextLabel.textColor = [AdsOverlayTheme textSecondaryColor];
+    cell.selectedBackgroundView.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
+
+    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
+    cell.textLabel.text = [self.testPresenter formatRowTitleForRecord:record];
+    cell.detailTextLabel.text = [self.testPresenter formatRowSubtitleForRecord:record];
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
+    if (self.onTestPlayerSelected && record.playerId.length > 0) {
+        self.onTestPlayerSelected(record.playerId);
+    }
 }
 
 @end

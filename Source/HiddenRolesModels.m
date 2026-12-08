@@ -13,6 +13,7 @@
         _dataSource = @"None";
         _matchId = @"";
         _timestamp = [NSDate date];
+        _isLocalPlayer = NO;
         _verificationStatus = HiddenRoleStatusUnknown;
     }
     return self;

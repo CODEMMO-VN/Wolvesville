@@ -1,10 +1,13 @@
 #import "AdsFloatingPositionStore.h"
+#import "AdsOverlayTheme.h"
 
 static NSString *const kAdsNormXKey = @"com.heallios.adscontrol.normX";
 static NSString *const kAdsNormYKey = @"com.heallios.adscontrol.normY";
 static NSString *const kAdsLauncherVisibleKey = @"com.heallios.adscontrol.launcherVisible";
 static NSString *const kAdsLauncherSizeKey = @"com.heallios.adscontrol.launcherSize";
 static NSString *const kAdsMenuOpacityKey = @"com.heallios.adscontrol.menuOpacity";
+static NSString *const kAdsControlEnabledKey = @"com.heallios.adscontrol.adsControlEnabled";
+static NSString *const kAdsShowAllRolesKey = @"com.heallios.adscontrol.showAllPlayerRoles";
 
 @implementation AdsFloatingPositionStore
 
@@ -43,8 +46,15 @@ static NSString *const kAdsMenuOpacityKey = @"com.heallios.adscontrol.menuOpacit
             [defaults setDouble:48.0 forKey:kAdsLauncherSizeKey];
         }
         if ([defaults objectForKey:kAdsMenuOpacityKey] == nil) {
-            [defaults setDouble:0.94 forKey:kAdsMenuOpacityKey];
+            [defaults setDouble:0.96 forKey:kAdsMenuOpacityKey];
         }
+        if ([defaults objectForKey:kAdsControlEnabledKey] == nil) {
+            [defaults setBool:NO forKey:kAdsControlEnabledKey];
+        }
+        if ([defaults objectForKey:kAdsShowAllRolesKey] == nil) {
+            [defaults setBool:NO forKey:kAdsShowAllRolesKey];
+        }
+        [defaults synchronize];
     }
     return self;
 }
@@ -73,7 +83,7 @@ static NSString *const kAdsMenuOpacityKey = @"com.heallios.adscontrol.menuOpacit
 
 - (CGFloat)menuOpacity {
     CGFloat raw = [[NSUserDefaults standardUserDefaults] doubleForKey:kAdsMenuOpacityKey];
-    return MIN(MAX(raw > 0 ? raw : 0.94, 0.75), 1.0);
+    return MIN(MAX(raw > 0 ? raw : 0.96, 0.75), 1.0);
 }
 
 - (void)setMenuOpacity:(CGFloat)menuOpacity {
@@ -83,10 +93,39 @@ static NSString *const kAdsMenuOpacityKey = @"com.heallios.adscontrol.menuOpacit
     [defaults synchronize];
 }
 
+- (BOOL)isDarkTheme {
+    return [AdsOverlayTheme isDarkMode];
+}
+
+- (void)setIsDarkTheme:(BOOL)isDarkTheme {
+    [AdsOverlayTheme setCurrentThemeMode:(isDarkTheme ? AdsThemeModeDark : AdsThemeModeLight)];
+}
+
+- (BOOL)adsControlEnabled {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kAdsControlEnabledKey];
+}
+
+- (void)setAdsControlEnabled:(BOOL)adsControlEnabled {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:adsControlEnabled forKey:kAdsControlEnabledKey];
+    [defaults synchronize];
+}
+
+- (BOOL)showAllPlayerRoles {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kAdsShowAllRolesKey];
+}
+
+- (void)setShowAllPlayerRoles:(BOOL)showAllPlayerRoles {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:showAllPlayerRoles forKey:kAdsShowAllRolesKey];
+    [defaults synchronize];
+}
+
 - (void)resetDefaults {
     self.launcherVisible = YES;
     self.launcherSize = 48.0;
-    self.menuOpacity = 0.94;
+    self.menuOpacity = 0.96;
+    self.isDarkTheme = YES;
 }
 
 @end

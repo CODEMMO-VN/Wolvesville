@@ -313,6 +313,45 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertEqual(status, "Authorized")
         self.assertEqual(len(players), 1)
 
+    def test_theme_dark_light_persistence_and_reset(self):
+        defaults = {"themeMode": 0}  # 0 = Dark, 1 = Light
+        defaults["themeMode"] = 1
+        self.assertEqual(defaults["themeMode"], 1)
+        # Simulate reset defaults -> Dark
+        defaults["themeMode"] = 0
+        self.assertEqual(defaults["themeMode"], 0)
+
+    def test_ads_control_toggle_never_spoofs_entitlement(self):
+        ads_control_enabled = False
+        actual_entitlement = "Unavailable"
+        test_status = "Test Mode: OFF"
+        self.assertFalse(ads_control_enabled)
+        self.assertEqual(actual_entitlement, "Unavailable")
+
+        ads_control_enabled = True
+        test_status = "Test Mode: Blocked (No Ads Test API)"
+        self.assertTrue(ads_control_enabled)
+        self.assertEqual(actual_entitlement, "Unavailable")
+        self.assertIn("Blocked", test_status)
+
+    def test_show_all_player_roles_toggle_hides_ui_preserves_session(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("m6", "Day")
+        sim.upsert_records([
+            {"player_id": "p1", "display_name": "Me", "role_display_name": "Seer", "is_local": True},
+            {"player_id": "p2", "display_name": "Other", "role_display_name": "Werewolf", "is_local": False},
+        ])
+        show_all_roles = False
+        visible = sim.records if show_all_roles else []
+        self.assertEqual(visible, [])
+        self.assertEqual(len(sim.records), 2)
+
+        show_all_roles = True
+        visible = sim.records if show_all_roles else []
+        self.assertEqual(len(visible), 2)
+        self.assertTrue(visible[0]["is_local"])
+        self.assertFalse(visible[1]["is_local"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

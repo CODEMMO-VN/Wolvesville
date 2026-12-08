@@ -142,8 +142,10 @@
         self.positionStore = [[AdsFloatingPositionStore alloc] init];
         self.settings = [[AdsControlSettings alloc] init];
         self.entitlementService = [[AdsEntitlementService alloc] init];
+        self.entitlementService.adsControlEnabled = self.settings.adsControlEnabled;
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
         self.hiddenRolesManager = [HiddenRolesManager sharedManager];
+        self.hiddenRolesManager.showAllPlayerRoles = self.settings.showAllPlayerRoles;
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -166,9 +168,10 @@
         };
     }
 
-    if (!self.overlayRoot.superview) {
+    if (self.overlayRoot.superview != keyWindow) {
         self.overlayRoot.frame = keyWindow.bounds;
         [keyWindow addSubview:self.overlayRoot];
+        self.launcher.hidden = !self.settings.launcherVisible;
         [self.dragHandler applyStoredPosition];
         [[AdsDiagnosticLogger sharedLogger] logCategory:@"ATTACH" message:@"Attached overlay to primary UIWindow"];
     }
@@ -191,12 +194,15 @@
         [weakSelf.launcher setCompactDimmed:YES];
     };
     panel.onRefreshTapped = ^{ [weakSelf refreshEntitlement]; };
-    panel.onOpenPurchaseTapped = ^{
-        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:@"Opened official Remove Ads info"];
-        [weakSelf.statusPresenter updateAdStatus:@"Use in-game Home -> Remove Ads"
-                                    interstitial:@"Managed by DataAdmin"
-                                        rewarded:@"Opt-in only"];
-        [weakSelf renderActivePanel];
+    panel.onAdsControlToggleChanged = ^(BOOL enabled) {
+        weakSelf.settings.adsControlEnabled = enabled;
+        weakSelf.entitlementService.adsControlEnabled = enabled;
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:enabled ? @"Ads Control = ON" : @"Ads Control = OFF"];
+        if (enabled) {
+            [weakSelf refreshEntitlement];
+        } else {
+            [weakSelf renderActivePanel];
+        }
     };
     panel.onLauncherToggleChanged = ^(BOOL visible) {
         weakSelf.settings.launcherVisible = visible;
@@ -212,17 +218,31 @@
     panel.onMenuOpacityChanged = ^(CGFloat opacity) {
         weakSelf.settings.menuOpacity = opacity;
     };
+    panel.onThemeChanged = ^(BOOL isDark) {
+        weakSelf.settings.isDarkTheme = isDark;
+        [weakSelf.launcher applyTheme];
+        [weakSelf.activePanel applyTheme];
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"SETTINGS" message:isDark ? @"Theme = DARK" : @"Theme = LIGHT"];
+        [weakSelf renderActivePanel];
+    };
     panel.onResetSettingsTapped = ^{
         [weakSelf.settings resetDefaults];
         [weakSelf.positionStore resetPosition];
         [weakSelf.launcher applyLauncherSize:weakSelf.settings.launcherSize];
         weakSelf.launcher.hidden = !weakSelf.settings.launcherVisible;
+        [weakSelf.launcher applyTheme];
+        [weakSelf.activePanel applyTheme];
         [weakSelf.dragHandler applyStoredPosition];
         [[AdsDiagnosticLogger sharedLogger] logCategory:@"SETTINGS" message:@"Reset settings to defaults"];
         [weakSelf renderActivePanel];
     };
     panel.onClearLogsTapped = ^{
         [[AdsDiagnosticLogger sharedLogger] clearLogs];
+        [weakSelf renderActivePanel];
+    };
+    panel.onShowAllRolesToggleChanged = ^(BOOL enabled) {
+        weakSelf.settings.showAllPlayerRoles = enabled;
+        weakSelf.hiddenRolesManager.showAllPlayerRoles = enabled;
         [weakSelf renderActivePanel];
     };
     panel.onTestRefreshTapped = ^{

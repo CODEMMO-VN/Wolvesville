@@ -15,6 +15,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) BOOL launcherVisible;
 @property (nonatomic, assign) CGFloat launcherSize;
 @property (nonatomic, assign) CGFloat menuOpacity;
+@property (nonatomic, assign) BOOL isDarkTheme;
+@property (nonatomic, assign) BOOL adsControlEnabled;
+@property (nonatomic, assign) BOOL showAllPlayerRoles;
 
 - (instancetype)init;
 - (void)resetDefaults;

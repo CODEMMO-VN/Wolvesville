@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithFrame:(CGRect)frame;
 - (void)applyLauncherSize:(CGFloat)sizePt;
+- (void)applyTheme;
 - (void)setCompactDimmed:(BOOL)dimmed;
 
 @end

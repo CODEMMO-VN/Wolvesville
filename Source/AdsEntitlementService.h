@@ -19,10 +19,13 @@ typedef NS_ENUM(NSInteger, AdsEntitlementErrorCode) {
 
 @interface AdsEntitlementService : NSObject
 
+@property (nonatomic, assign) BOOL adsControlEnabled;
 @property (nonatomic, assign, readonly) AdsEntitlementState currentState;
 @property (nonatomic, assign, readonly) AdsEntitlementErrorCode lastErrorCode;
 @property (nonatomic, assign, readonly) BOOL isChecking;
 @property (nonatomic, copy, readonly) NSString *verificationDetail;
+@property (nonatomic, copy, readonly) NSString *testStatusText;
+@property (nonatomic, copy, readonly) NSString *errorReasonText;
 
 - (void)verifyWithCompletion:(void (^)(AdsEntitlementState state, NSString *detail))completion;
 
