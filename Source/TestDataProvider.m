@@ -5,6 +5,7 @@
 @property (nonatomic, assign, readwrite) TestDataProviderStatus status;
 @property (nonatomic, copy, readwrite) NSString *sourceName;
 @property (nonatomic, copy, readwrite, nullable) NSString *lastErrorMessage;
+@property (nonatomic, strong) NSURLSession *urlSession;
 @end
 
 @implementation TestDataProvider
@@ -16,6 +17,18 @@
         _status = TestDataProviderStatusUnavailable;
         _sourceName = @"Wolvesville Authorized Test Feed";
         _lastErrorMessage = nil;
+        NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+        cfg.timeoutIntervalForRequest = 8.0;
+        cfg.timeoutIntervalForResource = 12.0;
+        _urlSession = [NSURLSession sessionWithConfiguration:cfg];
+
+        NSString *plistURL = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"WolvesvilleAuthorizedTestFeedURL"];
+        if ([plistURL isKindOfClass:[NSString class]] && plistURL.length > 0) {
+            _authorizedFeedURLString = [plistURL copy];
+        } else {
+            NSString *defaultsURL = [[NSUserDefaults standardUserDefaults] stringForKey:@"HiddenRolesAuthorizedFeedURL"];
+            _authorizedFeedURLString = (defaultsURL.length > 0) ? [defaultsURL copy] : nil;
+        }
     }
     return self;
 }
@@ -34,16 +47,120 @@
     }
 }
 
-- (void)fetchAuthorizedTestSnapshotWithCompletion:(void (^)(NSString * _Nullable matchId, HiddenRoleMatchState state, NSArray<HiddenRolePlayerRecord *> * _Nullable records, NSError * _Nullable error))completion {
-    // No unauthorized production memory scraping or fabricated roles:
-    // Unless an authorized test feed is explicitly provisioned, report Unavailable and return empty records.
-    self.status = TestDataProviderStatusUnavailable;
-    self.lastErrorMessage = @"No authorized Wolvesville test data feed provisioned in this runtime.";
-    [self.logger logEvent:@"Refresh requested: authorized test data feed is Unavailable (no simulated or guessed roles)."];
+- (HiddenRoleMatchState)matchStateFromString:(nullable NSString *)raw {
+    if (![raw isKindOfClass:[NSString class]]) return HiddenRoleMatchStateLobby;
+    NSString *lower = [raw lowercaseString];
+    if ([lower isEqualToString:@"waiting"]) return HiddenRoleMatchStateWaiting;
+    if ([lower isEqualToString:@"rolepick"]) return HiddenRoleMatchStateRolePick;
+    if ([lower isEqualToString:@"night"]) return HiddenRoleMatchStateNight;
+    if ([lower isEqualToString:@"day"]) return HiddenRoleMatchStateDay;
+    if ([lower isEqualToString:@"voting"]) return HiddenRoleMatchStateVoting;
+    if ([lower isEqualToString:@"end"]) return HiddenRoleMatchStateEnd;
+    return HiddenRoleMatchStateLobby;
+}
 
-    if (completion) {
-        completion(nil, HiddenRoleMatchStateLobby, @[], nil);
+- (nullable NSArray<HiddenRolePlayerRecord *> *)parseAuthorizedSnapshotDictionary:(NSDictionary *)json
+                                                                      outMatchId:(NSString * _Nullable * _Nullable)outMatchId
+                                                                        outState:(HiddenRoleMatchState *)outState {
+    if (![json isKindOfClass:[NSDictionary class]]) {
+        return nil;
     }
+    NSString *matchId = [json[@"matchId"] isKindOfClass:[NSString class]] ? json[@"matchId"] : nil;
+    if (outMatchId) *outMatchId = matchId;
+    if (outState) *outState = [self matchStateFromString:json[@"matchState"]];
+
+    NSArray *rawPlayers = [json[@"players"] isKindOfClass:[NSArray class]] ? json[@"players"] : nil;
+    if (!rawPlayers) {
+        return @[];
+    }
+
+    NSMutableArray<HiddenRolePlayerRecord *> *records = [NSMutableArray arrayWithCapacity:rawPlayers.count];
+    for (id item in rawPlayers) {
+        if (![item isKindOfClass:[NSDictionary class]]) continue;
+        NSDictionary *p = (NSDictionary *)item;
+        HiddenRolePlayerRecord *rec = [[HiddenRolePlayerRecord alloc] init];
+        rec.playerId = [p[@"playerId"] isKindOfClass:[NSString class]] ? p[@"playerId"] : @"";
+        rec.displayName = [p[@"displayName"] isKindOfClass:[NSString class]] ? p[@"displayName"] : @"Unknown";
+        rec.roleId = [p[@"roleId"] isKindOfClass:[NSString class]] ? p[@"roleId"] : @"";
+        rec.roleDisplayName = [p[@"roleDisplayName"] isKindOfClass:[NSString class]] ? p[@"roleDisplayName"] : @"Unknown";
+        rec.faction = [p[@"faction"] isKindOfClass:[NSString class]] ? p[@"faction"] : @"Unknown";
+        rec.dataSource = self.sourceName;
+        rec.matchId = matchId ?: @"";
+        rec.timestamp = [NSDate date];
+        rec.verificationStatus = (rec.roleId.length > 0 && ![rec.roleDisplayName isEqualToString:@"Unknown"])
+            ? HiddenRoleStatusVerified
+            : HiddenRoleStatusUnknown;
+        [records addObject:rec];
+    }
+    return [records copy];
+}
+
+- (void)fetchAuthorizedTestSnapshotWithCompletion:(void (^)(NSString * _Nullable matchId, HiddenRoleMatchState state, NSArray<HiddenRolePlayerRecord *> * _Nullable records, NSError * _Nullable error))completion {
+    // Strictly never scrape production memory or fabricate roles.
+    // Only query an explicitly configured HTTPS authorized test feed URL.
+    NSURL *url = (self.authorizedFeedURLString.length > 0) ? [NSURL URLWithString:self.authorizedFeedURLString] : nil;
+    if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"]) {
+        self.status = TestDataProviderStatusUnavailable;
+        self.lastErrorMessage = @"BLOCKED: No authorized Wolvesville test data feed provisioned.";
+        [self.logger logEvent:@"Refresh requested: authorized test data feed is Unavailable (no simulated or guessed roles)."];
+        if (completion) {
+            completion(nil, HiddenRoleMatchStateLobby, @[], nil);
+        }
+        return;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    NSURLSessionDataTask *task = [self.urlSession dataTaskWithURL:url completionHandler:^(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+
+        if (error) {
+            strongSelf.status = TestDataProviderStatusError;
+            strongSelf.lastErrorMessage = error.localizedDescription ?: @"Network interruption";
+            [strongSelf.logger logError:[NSString stringWithFormat:@"Authorized feed network error: %@", strongSelf.lastErrorMessage]];
+            if (completion) completion(nil, HiddenRoleMatchStateLobby, @[], error);
+            return;
+        }
+
+        NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
+        if (http && (http.statusCode == 401 || http.statusCode == 403)) {
+            strongSelf.status = TestDataProviderStatusUnauthorized;
+            strongSelf.lastErrorMessage = [NSString stringWithFormat:@"HTTP %ld Unauthorized", (long)http.statusCode];
+            [strongSelf.logger logError:strongSelf.lastErrorMessage];
+            if (completion) completion(nil, HiddenRoleMatchStateLobby, @[], nil);
+            return;
+        }
+        if (http && http.statusCode >= 400) {
+            strongSelf.status = TestDataProviderStatusError;
+            strongSelf.lastErrorMessage = [NSString stringWithFormat:@"HTTP %ld Error", (long)http.statusCode];
+            [strongSelf.logger logError:strongSelf.lastErrorMessage];
+            if (completion) completion(nil, HiddenRoleMatchStateLobby, @[], nil);
+            return;
+        }
+
+        NSError *jsonErr = nil;
+        id obj = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonErr] : nil;
+        if (jsonErr || ![obj isKindOfClass:[NSDictionary class]]) {
+            strongSelf.status = TestDataProviderStatusError;
+            strongSelf.lastErrorMessage = @"Invalid JSON response from test feed";
+            [strongSelf.logger logError:strongSelf.lastErrorMessage];
+            if (completion) completion(nil, HiddenRoleMatchStateLobby, @[], jsonErr);
+            return;
+        }
+
+        NSString *matchId = nil;
+        HiddenRoleMatchState state = HiddenRoleMatchStateLobby;
+        NSArray<HiddenRolePlayerRecord *> *records = [strongSelf parseAuthorizedSnapshotDictionary:(NSDictionary *)obj
+                                                                                        outMatchId:&matchId
+                                                                                          outState:&state];
+        strongSelf.status = TestDataProviderStatusAuthorized;
+        strongSelf.lastErrorMessage = nil;
+        [strongSelf.logger logEvent:[NSString stringWithFormat:@"Fetched %lu authorized test records.", (unsigned long)records.count]];
+        if (completion) {
+            completion(matchId, state, records ?: @[], nil);
+        }
+    }];
+    [task resume];
 }
 
 @end

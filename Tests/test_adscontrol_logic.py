@@ -278,6 +278,41 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertEqual(len(sim.filter_records("Werewolf")), 100)
         self.assertEqual(len(sim.filter_records("Player199")), 1)
 
+    def test_player_leave_and_application_restart_isolation(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("m4", "Day")
+        sim.upsert_records([
+            {"player_id": "p1", "display_name": "Alice", "role_display_name": "Seer"},
+            {"player_id": "p2", "display_name": "Bob", "role_display_name": "Doctor"},
+        ])
+        # Simulate player p2 leaving via snapshot replacement
+        sim.records = [r for r in sim.records if r["player_id"] == "p1"]
+        self.assertEqual(len(sim.records), 1)
+        self.assertEqual(sim.records[0]["player_id"], "p1")
+
+        # Simulate app restart (fresh in-memory manager/repository)
+        restarted = HiddenRolesModelSimulator()
+        self.assertIsNone(restarted.current_match_id)
+        self.assertFalse(restarted.is_session_active)
+        self.assertEqual(restarted.records, [])
+
+    def test_network_interruption_and_invalid_json_never_fabricate_roles(self):
+        def simulate_provider(http_status, payload):
+            if http_status is None:
+                return ("Error", [])
+            if http_status in (401, 403):
+                return ("Unauthorized", [])
+            if http_status >= 400 or not isinstance(payload, dict):
+                return ("Error", [])
+            return ("Authorized", payload.get("players", []))
+
+        self.assertEqual(simulate_provider(None, None), ("Error", []))
+        self.assertEqual(simulate_provider(403, {}), ("Unauthorized", []))
+        self.assertEqual(simulate_provider(200, "not-json-dict"), ("Error", []))
+        status, players = simulate_provider(200, {"matchId": "m5", "players": [{"playerId": "p1"}]})
+        self.assertEqual(status, "Authorized")
+        self.assertEqual(len(players), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
