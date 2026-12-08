@@ -1,4 +1,5 @@
 #import "TestDataProvider.h"
+#import "Il2CppRuntimeBridge.h"
 
 @interface TestDataProvider ()
 @property (nonatomic, strong) HiddenRolesLogger *logger;
@@ -107,9 +108,20 @@
     // Only query an explicitly configured HTTPS authorized test feed URL.
     NSURL *url = (self.authorizedFeedURLString.length > 0) ? [NSURL URLWithString:self.authorizedFeedURLString] : nil;
     if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"]) {
+        Il2CppLiveMatchSnapshot *snap = [[Il2CppRuntimeBridge sharedBridge] captureLiveMatchSnapshot];
+        if (snap.il2cppLoaded) {
+            self.status = TestDataProviderStatusAuthorized;
+            self.sourceName = snap.inMatch ? @"IL2CPP Live Match Runtime" : @"IL2CPP Lobby Runtime";
+            self.lastErrorMessage = snap.diagnosticDetail;
+            [self.logger logEvent:snap.diagnosticDetail ?: @"IL2CPP snapshot captured"];
+            if (completion) {
+                completion(snap.matchId, snap.matchState, snap.players ?: @[], nil);
+            }
+            return;
+        }
         self.status = TestDataProviderStatusUnavailable;
-        self.lastErrorMessage = @"BLOCKED: No authorized Wolvesville test data feed provisioned.";
-        [self.logger logEvent:@"Refresh requested: authorized test data feed is Unavailable (no simulated or guessed roles)."];
+        self.lastErrorMessage = snap.diagnosticDetail ?: @"UnityFramework IL2CPP runtime unavailable.";
+        [self.logger logEvent:@"Refresh requested: IL2CPP runtime & test feed Unavailable."];
         if (completion) {
             completion(nil, HiddenRoleMatchStateLobby, @[], nil);
         }

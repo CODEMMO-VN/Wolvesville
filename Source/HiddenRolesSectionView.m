@@ -20,6 +20,9 @@
 @property (nonatomic, strong) UILabel *exportFeedbackLabel;
 @property (nonatomic, strong) UIButton *refreshButton;
 @property (nonatomic, strong) NSArray<HiddenRolePlayerRecord *> *visibleRecords;
+@property (nonatomic, strong, nullable) NSTimer *liveRefreshTimer;
+- (void)handleRefresh;
+- (void)stopLiveTimer;
 @end
 
 @implementation HiddenRolesSectionView
@@ -202,10 +205,54 @@
     return [view isDescendantOfView:self.playerTable];
 }
 
+- (void)willMoveToWindow:(nullable UIWindow *)newWindow {
+    [super willMoveToWindow:newWindow];
+    if (!newWindow) {
+        [self stopLiveTimer];
+    }
+}
+
+- (void)dealloc {
+    [self stopLiveTimer];
+}
+
+- (void)startLiveTimerIfNeeded {
+    if (self.liveRefreshTimer || !self.manager.showAllPlayerRoles) return;
+    __weak typeof(self) weakSelf = self;
+    self.liveRefreshTimer = [NSTimer scheduledTimerWithTimeInterval:2.5 repeats:YES block:^(NSTimer * _Nonnull timer) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.window || !strongSelf.manager.showAllPlayerRoles) {
+            [timer invalidate];
+            return;
+        }
+        [strongSelf handleRefresh];
+    }];
+}
+
+- (void)stopLiveTimer {
+    [self.liveRefreshTimer invalidate];
+    self.liveRefreshTimer = nil;
+}
+
+- (void)refreshIfEnabled {
+    if (self.manager.showAllPlayerRoles) {
+        [self startLiveTimerIfNeeded];
+        [self handleRefresh];
+    } else {
+        [self stopLiveTimer];
+    }
+}
+
 - (void)handleShowRolesChanged:(UISwitch *)sender {
     self.manager.showAllPlayerRoles = sender.isOn;
     if (self.onShowAllToggled) self.onShowAllToggled(sender.isOn);
-    [self render];
+    if (sender.isOn) {
+        [self startLiveTimerIfNeeded];
+        [self handleRefresh];
+    } else {
+        [self stopLiveTimer];
+        [self render];
+    }
 }
 
 - (void)handleRefresh {

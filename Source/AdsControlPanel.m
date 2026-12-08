@@ -391,7 +391,10 @@
     CGFloat contentH = 244.0;
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
-    else if (idx == 4) contentH = 622.0;
+    else if (idx == 4) {
+        contentH = 622.0;
+        [self.hiddenRolesView refreshIfEnabled];
+    }
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
 

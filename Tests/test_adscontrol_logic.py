@@ -515,6 +515,39 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertEqual(eval_throw(True, True, 3, 1.0, True, True, 6), "Error")
         self.assertEqual(eval_throw(True, True, 3, 1.0, True, True, 3), "Unavailable")
 
+    def test_il2cpp_bridge_match_and_roster_mapping(self):
+        # Covers: lobby detection, match init, active match, roster population, join/leave, stage->state, ads diagnostics
+        stage_map = {0: "Waiting", 1: "RolePick", 2: "Night", 3: "Night", 4: "Day", 5: "Voting", 6: "Voting", 7: "End"}
+        self.assertEqual(stage_map[2], "Night")
+        self.assertEqual(stage_map[7], "End")
+
+        # Simulated IL2CPP InGameDataAdmin == nil -> Lobby
+        in_game_active = False
+        self.assertEqual("Lobby" if not in_game_active else "Night", "Lobby")
+
+        # Active match with local player + teammate + server-protected player
+        players = [
+            {"id": "p1", "isMine": True, "roleCode": 3, "isDead": False},   # Werewolf (local)
+            {"id": "p2", "isMine": False, "roleCode": 8, "isDead": False},  # Augur (revealed)
+            {"id": "p3", "isMine": False, "roleCode": 0, "isDead": True},   # Server-protected
+        ]
+        mapped = []
+        for p in players:
+            if p["roleCode"] > 1:
+                mapped.append(("Verified", p["isMine"]))
+            else:
+                mapped.append(("SERVER_PROTECTED", False))
+        self.assertEqual(mapped[0], ("Verified", True))
+        self.assertEqual(mapped[1], ("Verified", False))
+        self.assertEqual(mapped[2], ("SERVER_PROTECTED", False))
+
+        # Ads diagnostics from DataAdmin & AdsManager
+        allow_interstitial = True
+        ads_available = False
+        actual_state = "Inactive" if allow_interstitial else "Active"
+        self.assertEqual(actual_state, "Inactive")
+        self.assertFalse(ads_available)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

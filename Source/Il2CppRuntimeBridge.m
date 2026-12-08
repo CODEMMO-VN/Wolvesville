@@ -1,0 +1,424 @@
+#import "Il2CppRuntimeBridge.h"
+#import <dlfcn.h>
+#import <stdint.h>
+
+@implementation Il2CppLiveMatchSnapshot
+@end
+
+@implementation Il2CppLiveAdsSnapshot
+@end
+
+// Opaque IL2CPP C API types
+typedef struct Il2CppDomain Il2CppDomain;
+typedef struct Il2CppAssembly Il2CppAssembly;
+typedef struct Il2CppImage Il2CppImage;
+typedef struct Il2CppClass Il2CppClass;
+typedef struct Il2CppType Il2CppType;
+typedef struct Il2CppObject Il2CppObject;
+typedef struct Il2CppString Il2CppString;
+typedef struct Il2CppArray Il2CppArray;
+typedef struct FieldInfo FieldInfo;
+typedef struct MethodInfo MethodInfo;
+
+typedef Il2CppDomain *(*fn_il2cpp_domain_get)(void);
+typedef const Il2CppAssembly **(*fn_il2cpp_domain_get_assemblies)(const Il2CppDomain *domain, size_t *size);
+typedef const Il2CppImage *(*fn_il2cpp_assembly_get_image)(const Il2CppAssembly *assembly);
+typedef Il2CppClass *(*fn_il2cpp_class_from_name)(const Il2CppImage *image, const char *namespaze, const char *name);
+typedef const Il2CppType *(*fn_il2cpp_class_get_type)(Il2CppClass *klass);
+typedef Il2CppObject *(*fn_il2cpp_type_get_object)(const Il2CppType *type);
+typedef FieldInfo *(*fn_il2cpp_class_get_field_from_name)(Il2CppClass *klass, const char *name);
+typedef void (*fn_il2cpp_field_get_value)(Il2CppObject *obj, FieldInfo *field, void *value);
+typedef const MethodInfo *(*fn_il2cpp_class_get_method_from_name)(Il2CppClass *klass, const char *name, int argsCount);
+typedef Il2CppObject *(*fn_il2cpp_runtime_invoke)(const MethodInfo *method, void *obj, void **params, Il2CppObject **exc);
+typedef void *(*fn_il2cpp_object_unbox)(Il2CppObject *obj);
+typedef const uint16_t *(*fn_il2cpp_string_chars)(Il2CppString *str);
+typedef int32_t (*fn_il2cpp_string_length)(Il2CppString *str);
+typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
+
+@interface Il2CppRuntimeBridge ()
+@property (nonatomic, assign) BOOL resolved;
+@property (nonatomic, assign) BOOL available;
+@property (nonatomic, assign) fn_il2cpp_domain_get p_domain_get;
+@property (nonatomic, assign) fn_il2cpp_domain_get_assemblies p_domain_get_assemblies;
+@property (nonatomic, assign) fn_il2cpp_assembly_get_image p_assembly_get_image;
+@property (nonatomic, assign) fn_il2cpp_class_from_name p_class_from_name;
+@property (nonatomic, assign) fn_il2cpp_class_get_type p_class_get_type;
+@property (nonatomic, assign) fn_il2cpp_type_get_object p_type_get_object;
+@property (nonatomic, assign) fn_il2cpp_class_get_field_from_name p_class_get_field_from_name;
+@property (nonatomic, assign) fn_il2cpp_field_get_value p_field_get_value;
+@property (nonatomic, assign) fn_il2cpp_class_get_method_from_name p_class_get_method_from_name;
+@property (nonatomic, assign) fn_il2cpp_runtime_invoke p_runtime_invoke;
+@property (nonatomic, assign) fn_il2cpp_object_unbox p_object_unbox;
+@property (nonatomic, assign) fn_il2cpp_string_chars p_string_chars;
+@property (nonatomic, assign) fn_il2cpp_string_length p_string_length;
+@property (nonatomic, assign) fn_il2cpp_array_length p_array_length;
+@end
+
+@implementation Il2CppRuntimeBridge
+
++ (instancetype)sharedBridge {
+    static Il2CppRuntimeBridge *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [[Il2CppRuntimeBridge alloc] init];
+    });
+    return instance;
+}
+
+- (BOOL)ensureResolved {
+    if (self.resolved) {
+        return self.available;
+    }
+    self.resolved = YES;
+
+    void *handle = RTLD_DEFAULT;
+    if (!dlsym(handle, "il2cpp_domain_get")) {
+        void *uf = dlopen("@rpath/UnityFramework.framework/UnityFramework", RTLD_LAZY | RTLD_NOLOAD);
+        if (!uf) {
+            uf = dlopen("Frameworks/UnityFramework.framework/UnityFramework", RTLD_LAZY | RTLD_NOLOAD);
+        }
+        if (uf) {
+            handle = uf;
+        }
+    }
+
+    self.p_domain_get = (fn_il2cpp_domain_get)dlsym(handle, "il2cpp_domain_get");
+    self.p_domain_get_assemblies = (fn_il2cpp_domain_get_assemblies)dlsym(handle, "il2cpp_domain_get_assemblies");
+    self.p_assembly_get_image = (fn_il2cpp_assembly_get_image)dlsym(handle, "il2cpp_assembly_get_image");
+    self.p_class_from_name = (fn_il2cpp_class_from_name)dlsym(handle, "il2cpp_class_from_name");
+    self.p_class_get_type = (fn_il2cpp_class_get_type)dlsym(handle, "il2cpp_class_get_type");
+    self.p_type_get_object = (fn_il2cpp_type_get_object)dlsym(handle, "il2cpp_type_get_object");
+    self.p_class_get_field_from_name = (fn_il2cpp_class_get_field_from_name)dlsym(handle, "il2cpp_class_get_field_from_name");
+    self.p_field_get_value = (fn_il2cpp_field_get_value)dlsym(handle, "il2cpp_field_get_value");
+    self.p_class_get_method_from_name = (fn_il2cpp_class_get_method_from_name)dlsym(handle, "il2cpp_class_get_method_from_name");
+    self.p_runtime_invoke = (fn_il2cpp_runtime_invoke)dlsym(handle, "il2cpp_runtime_invoke");
+    self.p_object_unbox = (fn_il2cpp_object_unbox)dlsym(handle, "il2cpp_object_unbox");
+    self.p_string_chars = (fn_il2cpp_string_chars)dlsym(handle, "il2cpp_string_chars");
+    self.p_string_length = (fn_il2cpp_string_length)dlsym(handle, "il2cpp_string_length");
+    self.p_array_length = (fn_il2cpp_array_length)dlsym(handle, "il2cpp_array_length");
+
+    self.available = (self.p_domain_get &&
+                      self.p_domain_get_assemblies &&
+                      self.p_assembly_get_image &&
+                      self.p_class_from_name &&
+                      self.p_class_get_type &&
+                      self.p_type_get_object &&
+                      self.p_class_get_field_from_name &&
+                      self.p_field_get_value &&
+                      self.p_class_get_method_from_name &&
+                      self.p_runtime_invoke &&
+                      self.p_object_unbox &&
+                      self.p_string_chars &&
+                      self.p_string_length &&
+                      self.p_array_length);
+    return self.available;
+}
+
+- (Il2CppClass *)findClassNamespace:(const char *)ns name:(const char *)name {
+    if (![self ensureResolved]) return NULL;
+    Il2CppDomain *domain = self.p_domain_get();
+    if (!domain) return NULL;
+    size_t count = 0;
+    const Il2CppAssembly **assemblies = self.p_domain_get_assemblies(domain, &count);
+    if (!assemblies) return NULL;
+
+    for (size_t i = 0; i < count; i++) {
+        const Il2CppImage *img = self.p_assembly_get_image(assemblies[i]);
+        if (!img) continue;
+        Il2CppClass *klass = self.p_class_from_name(img, ns, name);
+        if (klass) return klass;
+    }
+    return NULL;
+}
+
+- (BOOL)isUnityObjectAlive:(Il2CppObject *)obj {
+    if (!obj) return NO;
+    Il2CppClass *unityObjClass = [self findClassNamespace:"UnityEngine" name:"Object"];
+    if (!unityObjClass) return YES;
+    FieldInfo *cachedPtrField = self.p_class_get_field_from_name(unityObjClass, "m_CachedPtr");
+    if (!cachedPtrField) return YES;
+    void *cachedPtr = NULL;
+    self.p_field_get_value(obj, cachedPtrField, &cachedPtr);
+    return (cachedPtr != NULL);
+}
+
+- (Il2CppObject *)findActiveUnityObjectOfClass:(Il2CppClass *)targetClass {
+    if (!targetClass || ![self ensureResolved]) return NULL;
+    Il2CppClass *unityObjClass = [self findClassNamespace:"UnityEngine" name:"Object"];
+    if (!unityObjClass) return NULL;
+    const MethodInfo *findMethod = self.p_class_get_method_from_name(unityObjClass, "FindObjectOfType", 1);
+    if (!findMethod) return NULL;
+
+    const Il2CppType *type = self.p_class_get_type(targetClass);
+    if (!type) return NULL;
+    Il2CppObject *typeObj = self.p_type_get_object(type);
+    if (!typeObj) return NULL;
+
+    void *params[1] = { typeObj };
+    Il2CppObject *exc = NULL;
+    Il2CppObject *found = self.p_runtime_invoke(findMethod, NULL, params, &exc);
+    if (exc || !found) return NULL;
+    return [self isUnityObjectAlive:found] ? found : NULL;
+}
+
+- (nullable NSString *)nsStringFromIl2CppString:(Il2CppString *)str {
+    if (!str || !self.p_string_chars || !self.p_string_length) return nil;
+    int32_t len = self.p_string_length(str);
+    if (len <= 0) return @"";
+    const uint16_t *chars = self.p_string_chars(str);
+    if (!chars) return nil;
+    return [NSString stringWithCharacters:chars length:(NSUInteger)len];
+}
+
+- (nullable NSString *)readStringField:(const char *)fieldName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass {
+    if (!obj || !klass) return nil;
+    FieldInfo *f = self.p_class_get_field_from_name(klass, fieldName);
+    if (!f) return nil;
+    Il2CppString *s = NULL;
+    self.p_field_get_value(obj, f, &s);
+    return [self nsStringFromIl2CppString:s];
+}
+
+- (Il2CppObject *)readObjectField:(const char *)fieldName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass {
+    if (!obj || !klass) return NULL;
+    FieldInfo *f = self.p_class_get_field_from_name(klass, fieldName);
+    if (!f) return NULL;
+    Il2CppObject *outObj = NULL;
+    self.p_field_get_value(obj, f, &outObj);
+    return outObj;
+}
+
+- (int32_t)readInt32Field:(const char *)fieldName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass fallback:(int32_t)fallback {
+    if (!obj || !klass) return fallback;
+    FieldInfo *f = self.p_class_get_field_from_name(klass, fieldName);
+    if (!f) return fallback;
+    int32_t val = fallback;
+    self.p_field_get_value(obj, f, &val);
+    return val;
+}
+
+- (BOOL)readBoolField:(const char *)fieldName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass fallback:(BOOL)fallback {
+    if (!obj || !klass) return fallback;
+    FieldInfo *f = self.p_class_get_field_from_name(klass, fieldName);
+    if (!f) return fallback;
+    uint8_t val = fallback ? 1 : 0;
+    self.p_field_get_value(obj, f, &val);
+    return (val != 0);
+}
+
+- (BOOL)invokeBoolMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass fallback:(BOOL)fallback {
+    if (!obj || !klass) return fallback;
+    const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 0);
+    if (!m) return fallback;
+    Il2CppObject *exc = NULL;
+    Il2CppObject *ret = self.p_runtime_invoke(m, obj, NULL, &exc);
+    if (exc || !ret) return fallback;
+    uint8_t *unboxed = (uint8_t *)self.p_object_unbox(ret);
+    return unboxed ? (*unboxed != 0) : fallback;
+}
+
+- (HiddenRoleMatchState)mapGameStage:(int32_t)stage {
+    // TimeSystem.Stage: 0=Waiting, 1=RolePick, 2=Night, 3=EndNight, 4=Day, 5=Voting, 6=EndVoting, 7=End
+    switch (stage) {
+        case 0: return HiddenRoleMatchStateWaiting;
+        case 1: return HiddenRoleMatchStateRolePick;
+        case 2:
+        case 3: return HiddenRoleMatchStateNight;
+        case 4: return HiddenRoleMatchStateDay;
+        case 5:
+        case 6: return HiddenRoleMatchStateVoting;
+        case 7:
+        case 8:
+        case 9: return HiddenRoleMatchStateEnd;
+        default: return HiddenRoleMatchStateLobby;
+    }
+}
+
+- (void)runOnMainThreadSync:(dispatch_block_t)block {
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), block);
+    }
+}
+
+- (Il2CppLiveMatchSnapshot *)captureLiveMatchSnapshot {
+    __block Il2CppLiveMatchSnapshot *snap = [[Il2CppLiveMatchSnapshot alloc] init];
+    snap.players = @[];
+    snap.matchState = HiddenRoleMatchStateLobby;
+
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            snap.il2cppLoaded = NO;
+            snap.diagnosticDetail = @"UnityFramework IL2CPP symbols not loaded";
+            return;
+        }
+        snap.il2cppLoaded = YES;
+
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        if (!inGameObj) {
+            snap.inMatch = NO;
+            snap.matchState = HiddenRoleMatchStateLobby;
+            snap.diagnosticDetail = @"IL2CPP active: InGameDataAdmin not active (Lobby / Menu)";
+            return;
+        }
+
+        snap.inMatch = YES;
+        int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        snap.matchState = [strongSelf mapGameStage:stage];
+
+        Il2CppObject *matchingObj = [strongSelf readObjectField:"matchingData" onObject:inGameObj ofClass:inGameClass];
+        Il2CppClass *matchingClass = [strongSelf findClassNamespace:"" name:"MatchingData"];
+        NSString *matchId = [strongSelf readStringField:"matchId" onObject:matchingObj ofClass:matchingClass];
+        if (matchId.length == 0) {
+            Il2CppClass *dataAdminClass = [strongSelf findClassNamespace:"" name:"DataAdmin"];
+            Il2CppObject *dataAdminObj = [strongSelf findActiveUnityObjectOfClass:dataAdminClass];
+            matchId = [strongSelf readStringField:"currentMatchId" onObject:dataAdminObj ofClass:dataAdminClass];
+        }
+        if (matchId.length == 0) {
+            matchId = @"live-match";
+        }
+        snap.matchId = matchId;
+
+        Il2CppObject *listObj = [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass];
+        if (!listObj) {
+            snap.diagnosticDetail = @"InGameDataAdmin active; lsPlayerController is nil";
+            return;
+        }
+
+        // Read List<PlayerController>._items and ._size safely
+        Il2CppClass *listClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        (void)listClass;
+        FieldInfo *itemsField = strongSelf.p_class_get_field_from_name(inGameClass, "lsPlayerController");
+        (void)itemsField;
+
+        // Access generic List<T> fields via runtime object's class? Use runtime_invoke get_Count / get_Item?
+        // Even simpler: in IL2CPP List<T>, fields "_items" and "_size" exist on List<T> itself.
+        // We don't have il2cpp_object_get_class resolved above, so use get_Count / get_Item? No, add il2cpp_object_get_class or read via array?
+        // Let's resolve il2cpp_object_get_class inline safely:
+        typedef Il2CppClass *(*fn_obj_get_class)(Il2CppObject *);
+        fn_obj_get_class get_cls = (fn_obj_get_class)dlsym(RTLD_DEFAULT, "il2cpp_object_get_class");
+        if (!get_cls) {
+            void *uf = dlopen("@rpath/UnityFramework.framework/UnityFramework", RTLD_LAZY | RTLD_NOLOAD);
+            if (uf) get_cls = (fn_obj_get_class)dlsym(uf, "il2cpp_object_get_class");
+        }
+        if (!get_cls) {
+            snap.diagnosticDetail = @"InGameDataAdmin active; il2cpp_object_get_class missing";
+            return;
+        }
+
+        Il2CppClass *actualListClass = get_cls(listObj);
+        int32_t listSize = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:actualListClass fallback:0];
+        Il2CppArray *itemsArray = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:listObj ofClass:actualListClass];
+        if (!itemsArray || listSize <= 0) {
+            snap.diagnosticDetail = [NSString stringWithFormat:@"InGameDataAdmin active (matchId=%@); roster size=0", matchId];
+            return;
+        }
+
+        uint32_t arrLen = strongSelf.p_array_length(itemsArray);
+        uint32_t safeCount = (uint32_t)MIN((uint32_t)listSize, MIN(arrLen, 32U));
+        // Il2CppArray elements start after header (32 bytes on 64-bit: Il2CppObject(16) + bounds(8) + max_length(8))
+        Il2CppObject **elements = (Il2CppObject **)((uintptr_t)itemsArray + 32);
+
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
+        NSMutableArray<HiddenRolePlayerRecord *> *parsed = [NSMutableArray arrayWithCapacity:safeCount];
+
+        for (uint32_t i = 0; i < safeCount; i++) {
+            Il2CppObject *pc = elements[i];
+            if (!pc || ![strongSelf isUnityObjectAlive:pc]) continue;
+
+            BOOL isMine = [strongSelf readBoolField:"isMine" onObject:pc ofClass:pcClass fallback:NO];
+            BOOL isDead = [strongSelf invokeBoolMethod:"get_isDead" onObject:pc ofClass:pcClass fallback:NO];
+            int32_t seatIdx = [strongSelf readInt32Field:"SeatIndex" onObject:pc ofClass:pcClass fallback:(int32_t)(i + 1)];
+
+            Il2CppObject *pd = [strongSelf readObjectField:"playerData" onObject:pc ofClass:pcClass];
+            NSString *pid = [strongSelf readStringField:"id" onObject:pd ofClass:pdClass];
+            if (pid.length == 0) {
+                pid = [NSString stringWithFormat:@"seat_%d", seatIdx];
+            }
+            NSString *displayName = [strongSelf readStringField:"displayName" onObject:pd ofClass:pdClass];
+            if (displayName.length == 0) {
+                displayName = [NSString stringWithFormat:@"Player %d", seatIdx];
+            }
+
+            int32_t roleCode = [strongSelf readInt32Field:"roleCode" onObject:pd ofClass:pdClass fallback:0];
+            NSString *roleName = [HiddenRolePlayerRecord roleNameForGangCodeValue:@(roleCode)];
+
+            HiddenRolePlayerRecord *rec = [[HiddenRolePlayerRecord alloc] init];
+            rec.playerId = pid;
+            rec.displayName = displayName;
+            rec.matchId = matchId;
+            rec.timestamp = [NSDate date];
+            rec.isLocalPlayer = isMine;
+            rec.roleStatus = isDead ? @"Dead" : @"Alive";
+            rec.roleAbility = @"Client Runtime";
+            rec.faction = ![roleName isEqualToString:@"Unknown"] ? roleName : @"Unknown";
+
+            if (![roleName isEqualToString:@"Unknown"] && roleCode > 1) {
+                rec.roleId = [roleName lowercaseString];
+                rec.roleDisplayName = roleName;
+                rec.verificationStatus = HiddenRoleStatusVerified;
+                rec.dataSource = isMine ? @"IL2CPP Local Player" : @"IL2CPP Client Runtime";
+            } else {
+                rec.roleId = @"unknown";
+                rec.roleDisplayName = @"Unknown";
+                rec.verificationStatus = HiddenRoleStatusServerProtected;
+                rec.dataSource = @"IL2CPP Client (Not Exposed)";
+            }
+            [parsed addObject:rec];
+        }
+
+        snap.players = [parsed copy];
+        snap.diagnosticDetail = [NSString stringWithFormat:@"IL2CPP Match=%@ Stage=%d Players=%lu",
+                                 matchId, stage, (unsigned long)parsed.count];
+    }];
+    return snap;
+}
+
+- (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics {
+    __block Il2CppLiveAdsSnapshot *snap = [[Il2CppLiveAdsSnapshot alloc] init];
+
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            snap.il2cppLoaded = NO;
+            snap.diagnosticDetail = @"UnityFramework IL2CPP symbols not loaded";
+            return;
+        }
+        snap.il2cppLoaded = YES;
+
+        Il2CppClass *dataAdminClass = [strongSelf findClassNamespace:"" name:"DataAdmin"];
+        Il2CppObject *dataAdminObj = [strongSelf findActiveUnityObjectOfClass:dataAdminClass];
+        snap.dataAdminFound = (dataAdminObj != NULL);
+        if (dataAdminObj) {
+            snap.allowShowInterstitialAds = [strongSelf invokeBoolMethod:"IsAllowShowInterstitialAds"
+                                                              onObject:dataAdminObj
+                                                               ofClass:dataAdminClass
+                                                              fallback:NO];
+        }
+
+        Il2CppClass *adsMgrClass = [strongSelf findClassNamespace:"Helios.Ads" name:"AdsManager"];
+        Il2CppObject *adsMgrObj = [strongSelf findActiveUnityObjectOfClass:adsMgrClass];
+        snap.adsManagerFound = (adsMgrObj != NULL);
+        if (adsMgrObj) {
+            snap.adsAvailable = [strongSelf invokeBoolMethod:"IsAdsAvailable"
+                                                    onObject:adsMgrObj
+                                                     ofClass:adsMgrClass
+                                                    fallback:NO];
+        }
+
+        snap.diagnosticDetail = [NSString stringWithFormat:@"IL2CPP: DataAdmin=%@ AllowInterstitial=%@ AdsManager=%@ AdsAvailable=%@",
+                                 snap.dataAdminFound ? @"YES" : @"NO",
+                                 snap.allowShowInterstitialAds ? @"YES" : @"NO",
+                                 snap.adsManagerFound ? @"YES" : @"NO",
+                                 snap.adsAvailable ? @"YES" : @"NO"];
+    }];
+    return snap;
+}
+
+@end

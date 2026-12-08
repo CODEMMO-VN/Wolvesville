@@ -21,6 +21,7 @@
     "Source/AdsEntitlementService.m",
     "Source/AdsStatusPresenter.m",
     "Source/AdsDiagnosticLogger.m",
+    "Source/Il2CppRuntimeBridge.m",
     "Source/HiddenRolesModels.m",
     "Source/HiddenRolesLogger.m",
     "Source/RoleDataValidator.m",

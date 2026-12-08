@@ -1,4 +1,5 @@
 #import "AdsEntitlementService.h"
+#import "Il2CppRuntimeBridge.h"
 #import <Network/Network.h>
 
 static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
@@ -93,14 +94,25 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
                        AdsEntitlementErrorOffline,
                        @"Offline: No network connection",
                        @"Test Mode: Offline",
-                       @"Network unreachable; cannot query PlayFab / test bridge.");
+                       @"Network unreachable; cannot query PlayFab / Ads runtime.");
             } else {
-                // Standalone dylib never spoofs PlayFabCustomDataKey.RemoveAds or hooks DataAdmin without authorized API.
-                finish(AdsEntitlementStateUnavailable,
-                       AdsEntitlementErrorNoServerBridge,
-                       @"Real entitlement: Managed by Game Store",
-                       @"Test Mode: Blocked (No Ads Test API)",
-                       @"Requires Wolvesville authorized test API/entitlement bridge. Never spoofed.");
+                Il2CppLiveAdsSnapshot *adsSnap = [[Il2CppRuntimeBridge sharedBridge] captureLiveAdsDiagnostics];
+                if (adsSnap.il2cppLoaded && adsSnap.dataAdminFound) {
+                    AdsEntitlementState realState = adsSnap.allowShowInterstitialAds ? AdsEntitlementStateInactive : AdsEntitlementStateActive;
+                    NSString *detail = adsSnap.allowShowInterstitialAds
+                        ? @"Real entitlement: Ads Active (DataAdmin.IsAllowShowInterstitialAds = YES)"
+                        : @"Real entitlement: Remove Ads Active (IsAllowShowInterstitialAds = NO)";
+                    NSString *testTxt = adsSnap.adsAvailable
+                        ? @"SDK Ad Ready (AdsManager.IsAdsAvailable = YES)"
+                        : @"SDK Ad Idle (AdsManager.IsAdsAvailable = NO)";
+                    finish(realState, AdsEntitlementErrorNone, detail, testTxt, adsSnap.diagnosticDetail);
+                } else {
+                    finish(AdsEntitlementStateUnavailable,
+                           AdsEntitlementErrorNoServerBridge,
+                           @"Real entitlement: Managed by Game Store",
+                           @"Test Mode: DataAdmin not active yet",
+                           adsSnap.diagnosticDetail ?: @"DataAdmin / AdsManager not instantiated.");
+                }
             }
         });
         nw_path_monitor_start(monitor);

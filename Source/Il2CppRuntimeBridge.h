@@ -1,0 +1,32 @@
+#import <Foundation/Foundation.h>
+#import "HiddenRolesModels.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface Il2CppLiveMatchSnapshot : NSObject
+@property (nonatomic, assign) BOOL il2cppLoaded;
+@property (nonatomic, assign) BOOL inMatch;
+@property (nonatomic, copy, nullable) NSString *matchId;
+@property (nonatomic, assign) HiddenRoleMatchState matchState;
+@property (nonatomic, copy) NSArray<HiddenRolePlayerRecord *> *players;
+@property (nonatomic, copy) NSString *diagnosticDetail;
+@end
+
+@interface Il2CppLiveAdsSnapshot : NSObject
+@property (nonatomic, assign) BOOL il2cppLoaded;
+@property (nonatomic, assign) BOOL dataAdminFound;
+@property (nonatomic, assign) BOOL adsManagerFound;
+@property (nonatomic, assign) BOOL allowShowInterstitialAds;
+@property (nonatomic, assign) BOOL adsAvailable;
+@property (nonatomic, copy) NSString *diagnosticDetail;
+@end
+
+@interface Il2CppRuntimeBridge : NSObject
+
++ (instancetype)sharedBridge;
+- (Il2CppLiveMatchSnapshot *)captureLiveMatchSnapshot;
+- (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics;
+
+@end
+
+NS_ASSUME_NONNULL_END

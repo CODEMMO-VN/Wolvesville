@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithFrame:(CGRect)frame manager:(HiddenRolesManager *)manager;
 - (void)applyTheme;
 - (void)render;
+- (void)refreshIfEnabled;
 - (BOOL)containsTableView:(UIView *)view;
 
 @end
