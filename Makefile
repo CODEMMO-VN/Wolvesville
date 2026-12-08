@@ -4,7 +4,7 @@ ARCHS := arm64
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = AdsControl
-AdsControl_FILES = Source/AdsOverlayTheme.m Source/AdsFloatingPositionStore.m Source/AdsFloatingDragHandler.m Source/AdsFloatingLauncher.m Source/AdsEntitlementService.m Source/AdsStatusPresenter.m Source/AdsDiagnosticLogger.m Source/HiddenRolesModels.m Source/HiddenRolesLogger.m Source/RoleDataValidator.m Source/PlayerRoleRepository.m Source/MatchStateTracker.m Source/TestDataProvider.m Source/HiddenRolesPresenter.m Source/HiddenRolesManager.m Source/AdsControlPanel.m Source/AdsControlLifecycle.m Source/AdsControlEntry.mm
+AdsControl_FILES = Source/AdsOverlayTheme.m Source/AdsFloatingPositionStore.m Source/AdsFloatingDragHandler.m Source/AdsFloatingLauncher.m Source/AdsEntitlementService.m Source/AdsStatusPresenter.m Source/AdsDiagnosticLogger.m Source/HiddenRolesModels.m Source/HiddenRolesLogger.m Source/RoleDataValidator.m Source/PlayerRoleRepository.m Source/MatchStateTracker.m Source/TestDataProvider.m Source/HiddenRolesPresenter.m Source/HiddenRolesManager.m Source/MiscTestController.m Source/AdsControlPanel.m Source/AdsControlLifecycle.m Source/AdsControlEntry.mm
 AdsControl_FRAMEWORKS = UIKit Foundation QuartzCore CoreGraphics Network
 AdsControl_CFLAGS = -fobjc-arc -fvisibility=hidden -O2 -Wall -Wno-unused-parameter
 

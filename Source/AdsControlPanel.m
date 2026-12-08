@@ -4,6 +4,7 @@
 #import "AdsFloatingPositionStore.h"
 #import "AdsDiagnosticLogger.h"
 #import "HiddenRolesManager.h"
+#import "MiscTestController.h"
 #import "AdsLogoData.h"
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
@@ -63,6 +64,14 @@
 @property (nonatomic, strong) UIButton *testRefreshButton;
 @property (nonatomic, strong) NSArray<HiddenRolePlayerRecord *> *testVisibleRecords;
 @property (nonatomic, strong) HiddenRolesPresenter *testPresenter;
+
+// MISC controls inside TEST tab
+@property (nonatomic, strong) UISwitch *miscVoiceDeadSwitch;
+@property (nonatomic, strong) UISwitch *miscVoiceMutedSwitch;
+@property (nonatomic, strong) UILabel *miscIdxToLabel;
+@property (nonatomic, strong) UISlider *miscIdxToSlider;
+@property (nonatomic, strong) UISwitch *miscSpamThrowSwitch;
+@property (nonatomic, strong) UILabel *miscStatusLabel;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
 - (void)buildLayoutWithWidth:(CGFloat)width height:(CGFloat)height;
@@ -297,7 +306,7 @@
 }
 
 - (void)buildTestPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 424.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 622.0)];
     _testVisibleRecords = @[];
     _testPresenter = [[HiddenRolesPresenter alloc] init];
 
@@ -381,6 +390,51 @@
     [self.secondaryLabels addObject:_testExportFeedbackLabel];
     [detailCard addSubview:_testExportFeedbackLabel];
 
+    UIView *miscCard = [self makeCardWithFrame:CGRectMake(pad, 422.0, cardW, 190.0)];
+    [_testPage addSubview:miscCard];
+
+    UILabel *miscHdr = [self addRow:@"MISC (STAGING TEST)" atY:8.0 cardW:cardW inParent:miscCard];
+    miscHdr.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
+
+    UILabel *vdLbl = [self addRow:@"Voice Chat Khi Chet" atY:34.0 cardW:cardW - 60.0 inParent:miscCard];
+    vdLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    _miscVoiceDeadSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+    _miscVoiceDeadSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
+    _miscVoiceDeadSwitch.center = CGPointMake(cardW - 34.0, 45.0);
+    [_miscVoiceDeadSwitch addTarget:self action:@selector(handleMiscVoiceDeadChanged:) forControlEvents:UIControlEventValueChanged];
+    [miscCard addSubview:_miscVoiceDeadSwitch];
+
+    UILabel *vmLbl = [self addRow:@"Voice Chat Khi Bi Cam" atY:62.0 cardW:cardW - 60.0 inParent:miscCard];
+    vmLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    _miscVoiceMutedSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+    _miscVoiceMutedSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
+    _miscVoiceMutedSwitch.center = CGPointMake(cardW - 34.0, 73.0);
+    [_miscVoiceMutedSwitch addTarget:self action:@selector(handleMiscVoiceMutedChanged:) forControlEvents:UIControlEventValueChanged];
+    [miscCard addSubview:_miscVoiceMutedSwitch];
+
+    _miscIdxToLabel = [self addRow:@"IdxTo: 1" atY:90.0 cardW:cardW inParent:miscCard];
+    _miscIdxToLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+
+    _miscIdxToSlider = [[UISlider alloc] initWithFrame:CGRectMake(12.0, 110.0, cardW - 24.0, 22.0)];
+    _miscIdxToSlider.minimumValue = 1.0f;
+    _miscIdxToSlider.maximumValue = 16.0f;
+    [_miscIdxToSlider addTarget:self action:@selector(handleMiscIdxToChanged:) forControlEvents:UIControlEventValueChanged];
+    [miscCard addSubview:_miscIdxToSlider];
+
+    UILabel *stLbl = [self addRow:@"Spam Throw Item" atY:136.0 cardW:cardW - 60.0 inParent:miscCard];
+    stLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    _miscSpamThrowSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+    _miscSpamThrowSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
+    _miscSpamThrowSwitch.center = CGPointMake(cardW - 34.0, 147.0);
+    [_miscSpamThrowSwitch addTarget:self action:@selector(handleMiscSpamThrowChanged:) forControlEvents:UIControlEventValueChanged];
+    [miscCard addSubview:_miscSpamThrowSwitch];
+
+    _miscStatusLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 162.0, cardW - 24.0, 24.0)];
+    _miscStatusLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
+    _miscStatusLabel.numberOfLines = 2;
+    [self.secondaryLabels addObject:_miscStatusLabel];
+    [miscCard addSubview:_miscStatusLabel];
+
     [_bodyScrollView addSubview:_testPage];
 }
 
@@ -418,9 +472,14 @@
     [self styleSwitch:self.launcherToggleSwitch];
     [self styleSwitch:self.adsControlSwitch];
     [self styleSwitch:self.showRolesSwitch];
+    [self styleSwitch:self.miscVoiceDeadSwitch];
+    [self styleSwitch:self.miscVoiceMutedSwitch];
+    [self styleSwitch:self.miscSpamThrowSwitch];
 
     self.opacitySlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
     self.opacitySlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
+    self.miscIdxToSlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
+    self.miscIdxToSlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
 
     for (UITextView *tv in @[self.logsTextView, self.testDetailTextView]) {
         tv.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
@@ -435,6 +494,16 @@
                                                                                 attributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor]}];
     self.testPlayerTable.separatorColor = [AdsOverlayTheme borderColor];
     [self.testPlayerTable reloadData];
+
+    self.miscVoiceDeadSwitch.on = miscController.voiceWhenDeadEnabled;
+    self.miscVoiceMutedSwitch.on = miscController.voiceWhenMutedEnabled;
+    self.miscIdxToSlider.value = (float)miscController.idxToSeatIndex;
+    self.miscIdxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)miscController.idxToSeatIndex];
+    self.miscSpamThrowSwitch.on = miscController.spamThrowEnabled;
+    self.miscStatusLabel.text = [NSString stringWithFormat:@"VoiceDead: %@ | VoiceMute: %@ | Throw: %@",
+                                 [MiscTestController labelForStatus:miscController.voiceWhenDeadStatus],
+                                 [MiscTestController labelForStatus:miscController.voiceWhenMutedStatus],
+                                 [MiscTestController labelForStatus:miscController.spamThrowStatus]];
 }
 
 - (void)styleSwitch:(UISwitch *)sw {
@@ -460,7 +529,7 @@
     CGFloat contentH = 244.0;
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
-    else if (idx == 4) contentH = 424.0;
+    else if (idx == 4) contentH = 622.0;
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
 
@@ -511,6 +580,7 @@
                    settings:(AdsControlSettings *)settings
                      logger:(AdsDiagnosticLogger *)logger
          hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
+             miscController:(MiscTestController *)miscController
                   runtimeOk:(BOOL)runtimeOk {
     self.versionValue.text = @"Version: AdsControl 1.0.0 (ARM64)";
     self.initializationValue.text = @"Initialization: Active (UIKit Overlay)";
@@ -561,6 +631,16 @@
         self.testDetailTextView.text = [self.testPresenter formatDetailTextForRecord:selected];
     }
     [self.testPlayerTable reloadData];
+
+    self.miscVoiceDeadSwitch.on = miscController.voiceWhenDeadEnabled;
+    self.miscVoiceMutedSwitch.on = miscController.voiceWhenMutedEnabled;
+    self.miscIdxToSlider.value = (float)miscController.idxToSeatIndex;
+    self.miscIdxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)miscController.idxToSeatIndex];
+    self.miscSpamThrowSwitch.on = miscController.spamThrowEnabled;
+    self.miscStatusLabel.text = [NSString stringWithFormat:@"VoiceDead: %@ | VoiceMute: %@ | Throw: %@",
+                                 [MiscTestController labelForStatus:miscController.voiceWhenDeadStatus],
+                                 [MiscTestController labelForStatus:miscController.voiceWhenMutedStatus],
+                                 [MiscTestController labelForStatus:miscController.spamThrowStatus]];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {
@@ -650,6 +730,21 @@
 }
 - (void)handleShowRolesSwitchChanged:(UISwitch *)sender {
     if (self.onShowAllRolesToggleChanged) self.onShowAllRolesToggleChanged(sender.isOn);
+}
+- (void)handleMiscVoiceDeadChanged:(UISwitch *)sender {
+    if (self.onMiscVoiceDeadChanged) self.onMiscVoiceDeadChanged(sender.isOn);
+}
+- (void)handleMiscVoiceMutedChanged:(UISwitch *)sender {
+    if (self.onMiscVoiceMutedChanged) self.onMiscVoiceMutedChanged(sender.isOn);
+}
+- (void)handleMiscIdxToChanged:(UISlider *)sender {
+    NSInteger rounded = (NSInteger)llroundf(sender.value);
+    sender.value = (float)rounded;
+    self.miscIdxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)rounded];
+    if (self.onMiscIdxToChanged) self.onMiscIdxToChanged(rounded);
+}
+- (void)handleMiscSpamThrowChanged:(UISwitch *)sender {
+    if (self.onMiscSpamThrowChanged) self.onMiscSpamThrowChanged(sender.isOn);
 }
 - (void)handleTestRefresh { if (self.onTestRefreshTapped) self.onTestRefreshTapped(); }
 - (void)handleTestClear {

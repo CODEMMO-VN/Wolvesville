@@ -5,6 +5,7 @@
 @class AdsControlSettings;
 @class AdsDiagnosticLogger;
 @class HiddenRolesManager;
+@class MiscTestController;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -26,6 +27,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onTestExportTapped)(void);
 @property (nonatomic, copy, nullable) void (^onTestSearchChanged)(NSString *query);
 @property (nonatomic, copy, nullable) void (^onTestPlayerSelected)(NSString *playerId);
+@property (nonatomic, copy, nullable) void (^onMiscVoiceDeadChanged)(BOOL enabled);
+@property (nonatomic, copy, nullable) void (^onMiscVoiceMutedChanged)(BOOL enabled);
+@property (nonatomic, copy, nullable) void (^onMiscIdxToChanged)(NSInteger idxTo);
+@property (nonatomic, copy, nullable) void (^onMiscSpamThrowChanged)(BOOL enabled);
 
 - (instancetype)initWithContainerBounds:(CGRect)bounds opacity:(CGFloat)opacity;
 - (void)applyTheme;
@@ -37,6 +42,7 @@ NS_ASSUME_NONNULL_BEGIN
                    settings:(AdsControlSettings *)settings
                      logger:(AdsDiagnosticLogger *)logger
          hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
+             miscController:(MiscTestController *)miscController
                   runtimeOk:(BOOL)runtimeOk;
 
 @end

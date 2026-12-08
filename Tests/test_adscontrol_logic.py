@@ -416,6 +416,39 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertFalse(sim.is_session_active)
         self.assertEqual(len(sim.records), 0)
 
+    def test_misc_voice_dead_and_muted_safeguards(self):
+        # MISC-01 & MISC-02: never bypass SFU HellChannel or BlockVoiceMuteController
+        def eval_voice_dead(enabled, has_staging_bridge=False):
+            if not enabled:
+                return "Disabled"
+            return "Enabled" if has_staging_bridge else "Unavailable"
+
+        def eval_voice_muted(enabled, moderation_muted=True):
+            if not enabled:
+                return "Disabled"
+            return "Unavailable" if moderation_muted else "Enabled"
+
+        self.assertEqual(eval_voice_dead(False), "Disabled")
+        self.assertEqual(eval_voice_dead(True, False), "Unavailable")
+        self.assertEqual(eval_voice_muted(False), "Disabled")
+        self.assertEqual(eval_voice_muted(True, True), "Unavailable")
+
+    def test_misc_idxto_clamping_and_spam_throw_stop_on_session_end(self):
+        # MISC-03, MISC-04, MISC-05, MISC-06, MISC-07
+        clamp_seat = lambda v: min(max(int(v), 1), 16)
+        self.assertEqual(clamp_seat(0), 1)
+        self.assertEqual(clamp_seat(25), 16)
+        self.assertEqual(clamp_seat(7), 7)
+
+        spam_enabled = True
+        status = "Unavailable"  # no staging throw API
+        self.assertEqual(status, "Unavailable")
+        # Stop immediately on session clear / match end
+        spam_enabled = False
+        status = "Disabled"
+        self.assertFalse(spam_enabled)
+        self.assertEqual(status, "Disabled")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

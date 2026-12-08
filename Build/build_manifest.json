@@ -29,6 +29,7 @@
     "Source/TestDataProvider.m",
     "Source/HiddenRolesPresenter.m",
     "Source/HiddenRolesManager.m",
+    "Source/MiscTestController.m",
     "Source/AdsControlPanel.m",
     "Source/AdsControlLifecycle.m",
     "Source/AdsControlEntry.mm"

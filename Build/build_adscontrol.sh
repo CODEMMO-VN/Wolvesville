@@ -31,6 +31,7 @@ echo "[1/4] Compiling AdsControl.dylib (arm64, iPhoneOS SDK: $SDK_PATH)..." | te
   "$SRC_DIR/TestDataProvider.m" \
   "$SRC_DIR/HiddenRolesPresenter.m" \
   "$SRC_DIR/HiddenRolesManager.m" \
+  "$SRC_DIR/MiscTestController.m" \
   "$SRC_DIR/AdsControlPanel.m" \
   "$SRC_DIR/AdsControlLifecycle.m" \
   "$SRC_DIR/AdsControlEntry.mm" \
