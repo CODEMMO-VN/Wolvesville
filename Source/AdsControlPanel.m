@@ -3,6 +3,7 @@
 #import "AdsStatusPresenter.h"
 #import "AdsFloatingPositionStore.h"
 #import "AdsDiagnosticLogger.h"
+#import "HiddenRolesTestService.h"
 #import "AdsLogoData.h"
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate>
@@ -13,6 +14,7 @@
 @property (nonatomic, strong) UIView *settingsPage;
 @property (nonatomic, strong) UIView *adsPage;
 @property (nonatomic, strong) UIView *logsPage;
+@property (nonatomic, strong) UIView *testPage;
 
 // Dashboard labels
 @property (nonatomic, strong) UILabel *versionValue;
@@ -38,12 +40,20 @@
 @property (nonatomic, strong) UITextView *logsTextView;
 @property (nonatomic, strong) UILabel *copyFeedbackLabel;
 
+// TEST (Hidden Roles) controls
+@property (nonatomic, strong) UILabel *testSessionLabel;
+@property (nonatomic, strong) UILabel *testSourceLabel;
+@property (nonatomic, strong) UILabel *testPlayersLabel;
+@property (nonatomic, strong) UILabel *testRolesLabel;
+@property (nonatomic, strong) UIButton *testRefreshButton;
+
 @property (nonatomic, assign) CGPoint dragStartCenter;
 - (void)buildLayoutWithWidth:(CGFloat)width height:(CGFloat)height;
 - (void)buildDashboardPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
 - (void)buildSettingsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
 - (void)buildAdsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
 - (void)buildLogsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
+- (void)buildTestPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
 - (void)showTabIndex:(NSInteger)idx;
 - (UIView *)makeCardWithFrame:(CGRect)frame;
 - (UILabel *)addRow:(NSString *)prefix atY:(CGFloat)y cardW:(CGFloat)cardW inParent:(UIView *)parent;
@@ -104,7 +114,7 @@
     [closeBtn addTarget:self action:@selector(handleClose) forControlEvents:UIControlEventTouchUpInside];
     [header addSubview:closeBtn];
 
-    _tabControl = [[UISegmentedControl alloc] initWithItems:@[@"Dashboard", @"Settings", @"Ads", @"Logs"]];
+    _tabControl = [[UISegmentedControl alloc] initWithItems:@[@"Dash", @"Set", @"Ads", @"Logs", @"TEST"]];
     _tabControl.frame = CGRectMake(12.0, 44.0, width - 24.0, 28.0);
     _tabControl.selectedSegmentIndex = 0;
     _tabControl.backgroundColor = [AdsOverlayTheme cardBackgroundColor];
@@ -127,6 +137,7 @@
     [self buildSettingsPageWithWidth:width cardW:cardW pad:pad];
     [self buildAdsPageWithWidth:width cardW:cardW pad:pad];
     [self buildLogsPageWithWidth:width cardW:cardW pad:pad];
+    [self buildTestPageWithWidth:width cardW:cardW pad:pad];
     [self showTabIndex:0];
 }
 
@@ -252,11 +263,36 @@
     [_bodyScrollView addSubview:_logsPage];
 }
 
+- (void)buildTestPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 236.0)];
+    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 212.0)];
+    [_testPage addSubview:card];
+
+    CGFloat y = 10.0;
+    UILabel *hdr = [self addRow:@"HIDDEN ROLES TEST MODULE" atY:y cardW:cardW inParent:card];
+    hdr.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
+    hdr.textColor = [AdsOverlayTheme accentGoldColor];
+    y += 24.0;
+
+    _testSessionLabel = [self addRow:@"Session:" atY:y cardW:cardW inParent:card]; y += 26.0;
+    _testSourceLabel = [self addRow:@"Data Source:" atY:y cardW:cardW inParent:card]; y += 26.0;
+    _testPlayersLabel = [self addRow:@"Players:" atY:y cardW:cardW inParent:card]; y += 26.0;
+    _testRolesLabel = [self addRow:@"Roles:" atY:y cardW:cardW inParent:card];
+
+    _testRefreshButton = [self makeActionButton:@"Refresh Test Feed"
+                                         accent:[AdsOverlayTheme accentCyanColor]
+                                          frame:CGRectMake(12.0, 166.0, cardW - 24.0, 34.0)];
+    [_testRefreshButton addTarget:self action:@selector(handleTestRefresh) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:_testRefreshButton];
+    [_bodyScrollView addSubview:_testPage];
+}
+
 - (void)showTabIndex:(NSInteger)idx {
     self.dashboardPage.hidden = (idx != 0);
     self.settingsPage.hidden = (idx != 1);
     self.adsPage.hidden = (idx != 2);
     self.logsPage.hidden = (idx != 3);
+    self.testPage.hidden = (idx != 4);
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), 236.0);
 }
 
@@ -311,6 +347,7 @@
          entitlementService:(AdsEntitlementService *)entitlement
                    settings:(AdsControlSettings *)settings
                      logger:(AdsDiagnosticLogger *)logger
+                testService:(HiddenRolesTestService *)testService
                   runtimeOk:(BOOL)runtimeOk {
     self.versionValue.text = @"Version: AdsControl 1.0.0 (ARM64)";
     self.initValue.text = @"Initialization: Active (UIKit Overlay)";
@@ -344,6 +381,13 @@
     }
 
     self.logsTextView.text = [logger formattedLogs];
+
+    self.testSessionLabel.text = [NSString stringWithFormat:@"Session: %@", testService.sessionStatus];
+    self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@", testService.dataSourceStatus];
+    self.testPlayersLabel.text = testService.playerListSummary;
+    self.testRolesLabel.text = testService.roleInfoSummary;
+    self.testRefreshButton.enabled = !testService.isRefreshing;
+    self.testRefreshButton.alpha = testService.isRefreshing ? 0.55 : 1.0;
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {
@@ -423,6 +467,7 @@
 - (void)handleRefresh { if (self.onRefreshTapped) self.onRefreshTapped(); }
 - (void)handleOpenPurchase { if (self.onOpenPurchaseTapped) self.onOpenPurchaseTapped(); }
 - (void)handleResetSettings { if (self.onResetSettingsTapped) self.onResetSettingsTapped(); }
+- (void)handleTestRefresh { if (self.onTestRefreshTapped) self.onTestRefreshTapped(); }
 - (void)handleClearLogs {
     self.copyFeedbackLabel.text = @"Logs cleared";
     if (self.onClearLogsTapped) self.onClearLogsTapped();

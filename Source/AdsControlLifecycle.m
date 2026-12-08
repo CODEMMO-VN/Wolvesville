@@ -6,6 +6,7 @@
 #import "AdsEntitlementService.h"
 #import "AdsStatusPresenter.h"
 #import "AdsDiagnosticLogger.h"
+#import "HiddenRolesTestService.h"
 
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
@@ -37,6 +38,7 @@
 @property (nonatomic, strong) AdsControlSettings *settings;
 @property (nonatomic, strong) AdsEntitlementService *entitlementService;
 @property (nonatomic, strong) AdsStatusPresenter *statusPresenter;
+@property (nonatomic, strong) HiddenRolesTestService *testService;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
 - (void)ensureOverlayAttached;
 - (void)togglePanel;
@@ -141,6 +143,7 @@
         self.settings = [[AdsControlSettings alloc] init];
         self.entitlementService = [[AdsEntitlementService alloc] init];
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
+        self.testService = [[HiddenRolesTestService alloc] init];
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -222,6 +225,12 @@
         [[AdsDiagnosticLogger sharedLogger] clearLogs];
         [weakSelf renderActivePanel];
     };
+    panel.onTestRefreshTapped = ^{
+        [weakSelf.testService refreshWithCompletion:^{
+            [weakSelf renderActivePanel];
+        }];
+        [weakSelf renderActivePanel];
+    };
 
     [self renderActivePanel];
     [panel showAnimatedNearPoint:self.launcher.center inContainer:self.overlayRoot];
@@ -241,6 +250,7 @@
                        entitlementService:self.entitlementService
                                  settings:self.settings
                                    logger:[AdsDiagnosticLogger sharedLogger]
+                              testService:self.testService
                                 runtimeOk:(self.overlayRoot.superview != nil)];
 }
 

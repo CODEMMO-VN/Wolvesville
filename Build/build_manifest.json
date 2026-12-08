@@ -21,6 +21,7 @@
     "Source/AdsEntitlementService.m",
     "Source/AdsStatusPresenter.m",
     "Source/AdsDiagnosticLogger.m",
+    "Source/HiddenRolesTestService.m",
     "Source/AdsControlPanel.m",
     "Source/AdsControlLifecycle.m",
     "Source/AdsControlEntry.mm"

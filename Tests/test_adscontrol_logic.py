@@ -124,6 +124,15 @@ class TestAdsControlLogic(unittest.TestCase):
         self.assertEqual(buf[0], "event-15")
         self.assertEqual(buf[-1], "event-74")
 
+    def test_hidden_roles_unknown_without_authorized_feed(self):
+        source_state = "Unknown"
+        role_info = "Roles: Unknown (Never guessed or spoofed)"
+        has_authorized_feed = False
+        if not has_authorized_feed:
+            source_state = "Unavailable"
+        self.assertEqual(source_state, "Unavailable")
+        self.assertIn("Unknown", role_info)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

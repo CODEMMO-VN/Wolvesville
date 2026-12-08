@@ -4,6 +4,7 @@
 @class AdsStatusPresenter;
 @class AdsControlSettings;
 @class AdsDiagnosticLogger;
+@class HiddenRolesTestService;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -18,6 +19,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onMenuOpacityChanged)(CGFloat opacity);
 @property (nonatomic, copy, nullable) void (^onResetSettingsTapped)(void);
 @property (nonatomic, copy, nullable) void (^onClearLogsTapped)(void);
+@property (nonatomic, copy, nullable) void (^onTestRefreshTapped)(void);
 
 - (instancetype)initWithContainerBounds:(CGRect)bounds opacity:(CGFloat)opacity;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
@@ -27,6 +29,7 @@ NS_ASSUME_NONNULL_BEGIN
          entitlementService:(AdsEntitlementService *)entitlement
                    settings:(AdsControlSettings *)settings
                      logger:(AdsDiagnosticLogger *)logger
+                testService:(HiddenRolesTestService *)testService
                   runtimeOk:(BOOL)runtimeOk;
 
 @end
