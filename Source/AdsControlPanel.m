@@ -4,10 +4,12 @@
 #import "AdsFloatingPositionStore.h"
 #import "AdsDiagnosticLogger.h"
 #import "HiddenRolesManager.h"
-#import "MiscTestController.h"
+#import "HiddenRolesSectionView.h"
+#import "MiscManager.h"
+#import "MiscSectionView.h"
 #import "AdsLogoData.h"
 
-@interface AdsControlPanel () <UIGestureRecognizerDelegate, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
+@interface AdsControlPanel () <UIGestureRecognizerDelegate>
 @property (nonatomic, assign) CGFloat targetOpacity;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UIButton *minimizeButton;
@@ -51,47 +53,20 @@
 @property (nonatomic, strong) UITextView *logsTextView;
 @property (nonatomic, strong) UILabel *clipboardFeedbackLabel;
 
-// TEST (Hidden Roles)
-@property (nonatomic, strong) UISwitch *showRolesSwitch;
-@property (nonatomic, strong) UILabel *testSessionLabel;
-@property (nonatomic, strong) UILabel *testSourceLabel;
-@property (nonatomic, strong) UILabel *testPlayersLabel;
-@property (nonatomic, strong) UITextField *testSearchField;
-@property (nonatomic, strong) UITableView *testPlayerTable;
-@property (nonatomic, strong) UILabel *testEmptyLabel;
-@property (nonatomic, strong) UITextView *testDetailTextView;
-@property (nonatomic, strong) UILabel *testExportFeedbackLabel;
-@property (nonatomic, strong) UIButton *testRefreshButton;
-@property (nonatomic, strong) NSArray<HiddenRolePlayerRecord *> *testVisibleRecords;
-@property (nonatomic, strong) HiddenRolesPresenter *testPresenter;
-
-// MISC controls inside TEST tab
-@property (nonatomic, strong) UISwitch *miscVoiceDeadSwitch;
-@property (nonatomic, strong) UISwitch *miscVoiceMutedSwitch;
-@property (nonatomic, strong) UILabel *miscIdxToLabel;
-@property (nonatomic, strong) UISlider *miscIdxToSlider;
-@property (nonatomic, strong) UISwitch *miscSpamThrowSwitch;
-@property (nonatomic, strong) UILabel *miscStatusLabel;
+// Modular TEST tab subviews (no business logic in AdsControlPanel)
+@property (nonatomic, strong) HiddenRolesSectionView *hiddenRolesView;
+@property (nonatomic, strong) MiscSectionView *miscView;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
-- (void)buildLayoutWithWidth:(CGFloat)width height:(CGFloat)height;
-- (void)buildDashboardPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
-- (void)buildSettingsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
-- (void)buildAdsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
-- (void)buildLogsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
-- (void)buildTestPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
-- (void)showTabIndex:(NSInteger)idx;
-- (UIView *)makeCardWithFrame:(CGRect)frame;
-- (UILabel *)addRow:(NSString *)prefix atY:(CGFloat)y cardW:(CGFloat)cardW inParent:(UIView *)parent;
-- (UIButton *)makeHeaderButtonWithTitle:(NSString *)title frame:(CGRect)frame;
-- (UIButton *)makeActionButton:(NSString *)title frame:(CGRect)frame;
-- (void)styleSwitch:(UISwitch *)sw;
-- (void)styleSegmented:(UISegmentedControl *)seg;
 @end
 
 @implementation AdsControlPanel
 
-- (instancetype)initWithContainerBounds:(CGRect)bounds opacity:(CGFloat)opacity {
+- (instancetype)initWithContainerBounds:(CGRect)bounds
+                                opacity:(CGFloat)opacity
+                     hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
+                            miscManager:(MiscManager *)miscManager
+                 onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
     CGFloat width = MIN(308.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
     CGFloat height = MIN(356.0, MAX(220.0, CGRectGetHeight(bounds) - 24.0));
     self = [super initWithFrame:CGRectMake(0, 0, width, height)];
@@ -110,13 +85,21 @@
         self.layer.shadowOffset = CGSizeMake(0, 6);
         self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:12.0].CGPath;
 
-        [self buildLayoutWithWidth:width height:height];
+        [self buildLayoutWithWidth:width
+                            height:height
+                hiddenRolesManager:hiddenRolesManager
+                       miscManager:miscManager
+             onShowAllRolesChanged:onShowAllRolesChanged];
         [self applyTheme];
     }
     return self;
 }
 
-- (void)buildLayoutWithWidth:(CGFloat)width height:(CGFloat)height {
+- (void)buildLayoutWithWidth:(CGFloat)width
+                      height:(CGFloat)height
+          hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
+                 miscManager:(MiscManager *)miscManager
+       onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 42.0)];
     UIPanGestureRecognizer *drag = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleHeaderPan:)];
     drag.delegate = self;
@@ -162,7 +145,12 @@
     [self buildSettingsPageWithWidth:width cardW:cardW pad:pad];
     [self buildAdsPageWithWidth:width cardW:cardW pad:pad];
     [self buildLogsPageWithWidth:width cardW:cardW pad:pad];
-    [self buildTestPageWithWidth:width cardW:cardW pad:pad];
+    [self buildTestPageWithWidth:width
+                           cardW:cardW
+                             pad:pad
+              hiddenRolesManager:hiddenRolesManager
+                     miscManager:miscManager
+           onShowAllRolesChanged:onShowAllRolesChanged];
     [self showTabIndex:0];
 }
 
@@ -305,135 +293,28 @@
     [_bodyScrollView addSubview:_logsPage];
 }
 
-- (void)buildTestPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
+- (void)buildTestPageWithWidth:(CGFloat)width
+                         cardW:(CGFloat)cardW
+                           pad:(CGFloat)pad
+            hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
+                   miscManager:(MiscManager *)miscManager
+         onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
     _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 622.0)];
-    _testVisibleRecords = @[];
-    _testPresenter = [[HiddenRolesPresenter alloc] init];
 
-    UIView *dashCard = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 118.0)];
-    [_testPage addSubview:dashCard];
+    _hiddenRolesView = [[HiddenRolesSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 412.0)
+                                                             manager:hiddenRolesManager];
+    _hiddenRolesView.onShowAllToggled = onShowAllRolesChanged;
+    __weak typeof(self) weakSelf = self;
+    __weak MiscManager *weakMisc = miscManager;
+    _hiddenRolesView.onSessionCleared = ^{
+        [weakMisc stopActiveTestsForReason:@"Session Cleared"];
+        [weakSelf.miscView render];
+    };
+    [_testPage addSubview:_hiddenRolesView];
 
-    UILabel *toggleLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 10.0, cardW - 80.0, 22.0)];
-    toggleLbl.text = @"SHOW ALL PLAYER ROLES";
-    toggleLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
-    [self.primaryLabels addObject:toggleLbl];
-    [dashCard addSubview:toggleLbl];
-
-    _showRolesSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    _showRolesSwitch.transform = CGAffineTransformMakeScale(0.78, 0.78);
-    _showRolesSwitch.center = CGPointMake(cardW - 34.0, 21.0);
-    [_showRolesSwitch addTarget:self action:@selector(handleShowRolesSwitchChanged:) forControlEvents:UIControlEventValueChanged];
-    [dashCard addSubview:_showRolesSwitch];
-
-    _testSessionLabel = [self addRow:@"Match:" atY:38.0 cardW:cardW inParent:dashCard];
-    _testSourceLabel = [self addRow:@"Source:" atY:62.0 cardW:cardW inParent:dashCard];
-    _testPlayersLabel = [self addRow:@"Players:" atY:86.0 cardW:cardW inParent:dashCard];
-
-    UIView *listCard = [self makeCardWithFrame:CGRectMake(pad, 128.0, cardW, 152.0)];
-    [_testPage addSubview:listCard];
-
-    _testSearchField = [[UITextField alloc] initWithFrame:CGRectMake(10.0, 8.0, cardW - 20.0, 28.0)];
-    _testSearchField.font = [UIFont systemFontOfSize:11.0];
-    _testSearchField.layer.cornerRadius = 6.0;
-    _testSearchField.layer.borderWidth = 0.8;
-    _testSearchField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8.0, 28.0)];
-    _testSearchField.leftViewMode = UITextFieldViewModeAlways;
-    _testSearchField.returnKeyType = UIReturnKeyDone;
-    _testSearchField.clearButtonMode = UITextFieldViewModeWhileEditing;
-    _testSearchField.delegate = self;
-    [_testSearchField addTarget:self action:@selector(handleTestSearchEdited:) forControlEvents:UIControlEventEditingChanged];
-    [listCard addSubview:_testSearchField];
-
-    _testPlayerTable = [[UITableView alloc] initWithFrame:CGRectMake(10.0, 42.0, cardW - 20.0, 102.0) style:UITableViewStylePlain];
-    _testPlayerTable.backgroundColor = [UIColor clearColor];
-    _testPlayerTable.dataSource = self;
-    _testPlayerTable.delegate = self;
-    _testPlayerTable.rowHeight = 36.0;
-    [listCard addSubview:_testPlayerTable];
-
-    _testEmptyLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 56.0, cardW - 24.0, 66.0)];
-    _testEmptyLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular];
-    _testEmptyLabel.textAlignment = NSTextAlignmentCenter;
-    _testEmptyLabel.numberOfLines = 3;
-    [self.secondaryLabels addObject:_testEmptyLabel];
-    [listCard addSubview:_testEmptyLabel];
-
-    UIView *detailCard = [self makeCardWithFrame:CGRectMake(pad, 286.0, cardW, 130.0)];
-    [_testPage addSubview:detailCard];
-
-    _testDetailTextView = [[UITextView alloc] initWithFrame:CGRectMake(8.0, 8.0, cardW - 16.0, 68.0)];
-    _testDetailTextView.font = [UIFont fontWithName:@"Menlo" size:9.5] ?: [UIFont systemFontOfSize:9.5];
-    _testDetailTextView.editable = NO;
-    _testDetailTextView.layer.cornerRadius = 6.0;
-    _testDetailTextView.layer.borderWidth = 0.8;
-    [detailCard addSubview:_testDetailTextView];
-
-    CGFloat btnW = (cardW - 32.0) / 3.0;
-    _testRefreshButton = [self makeActionButton:@"Refresh" frame:CGRectMake(10.0, 82.0, btnW, 28.0)];
-    _testRefreshButton.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
-    [_testRefreshButton addTarget:self action:@selector(handleTestRefresh) forControlEvents:UIControlEventTouchUpInside];
-    [detailCard addSubview:_testRefreshButton];
-
-    UIButton *clearBtn = [self makeActionButton:@"Clear" frame:CGRectMake(16.0 + btnW, 82.0, btnW, 28.0)];
-    clearBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
-    [clearBtn addTarget:self action:@selector(handleTestClear) forControlEvents:UIControlEventTouchUpInside];
-    [detailCard addSubview:clearBtn];
-
-    UIButton *exportBtn = [self makeActionButton:@"Export" frame:CGRectMake(22.0 + btnW * 2.0, 82.0, btnW, 28.0)];
-    exportBtn.titleLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
-    [exportBtn addTarget:self action:@selector(handleTestExport) forControlEvents:UIControlEventTouchUpInside];
-    [detailCard addSubview:exportBtn];
-
-    _testExportFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 112.0, cardW - 20.0, 13.0)];
-    _testExportFeedbackLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightMedium];
-    _testExportFeedbackLabel.textAlignment = NSTextAlignmentCenter;
-    [self.secondaryLabels addObject:_testExportFeedbackLabel];
-    [detailCard addSubview:_testExportFeedbackLabel];
-
-    UIView *miscCard = [self makeCardWithFrame:CGRectMake(pad, 422.0, cardW, 190.0)];
-    [_testPage addSubview:miscCard];
-
-    UILabel *miscHdr = [self addRow:@"MISC (STAGING TEST)" atY:8.0 cardW:cardW inParent:miscCard];
-    miscHdr.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
-
-    UILabel *vdLbl = [self addRow:@"Voice Chat Khi Chet" atY:34.0 cardW:cardW - 60.0 inParent:miscCard];
-    vdLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
-    _miscVoiceDeadSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    _miscVoiceDeadSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
-    _miscVoiceDeadSwitch.center = CGPointMake(cardW - 34.0, 45.0);
-    [_miscVoiceDeadSwitch addTarget:self action:@selector(handleMiscVoiceDeadChanged:) forControlEvents:UIControlEventValueChanged];
-    [miscCard addSubview:_miscVoiceDeadSwitch];
-
-    UILabel *vmLbl = [self addRow:@"Voice Chat Khi Bi Cam" atY:62.0 cardW:cardW - 60.0 inParent:miscCard];
-    vmLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
-    _miscVoiceMutedSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    _miscVoiceMutedSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
-    _miscVoiceMutedSwitch.center = CGPointMake(cardW - 34.0, 73.0);
-    [_miscVoiceMutedSwitch addTarget:self action:@selector(handleMiscVoiceMutedChanged:) forControlEvents:UIControlEventValueChanged];
-    [miscCard addSubview:_miscVoiceMutedSwitch];
-
-    _miscIdxToLabel = [self addRow:@"IdxTo: 1" atY:90.0 cardW:cardW inParent:miscCard];
-    _miscIdxToLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
-
-    _miscIdxToSlider = [[UISlider alloc] initWithFrame:CGRectMake(12.0, 110.0, cardW - 24.0, 22.0)];
-    _miscIdxToSlider.minimumValue = 1.0f;
-    _miscIdxToSlider.maximumValue = 16.0f;
-    [_miscIdxToSlider addTarget:self action:@selector(handleMiscIdxToChanged:) forControlEvents:UIControlEventValueChanged];
-    [miscCard addSubview:_miscIdxToSlider];
-
-    UILabel *stLbl = [self addRow:@"Spam Throw Item" atY:136.0 cardW:cardW - 60.0 inParent:miscCard];
-    stLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
-    _miscSpamThrowSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    _miscSpamThrowSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
-    _miscSpamThrowSwitch.center = CGPointMake(cardW - 34.0, 147.0);
-    [_miscSpamThrowSwitch addTarget:self action:@selector(handleMiscSpamThrowChanged:) forControlEvents:UIControlEventValueChanged];
-    [miscCard addSubview:_miscSpamThrowSwitch];
-
-    _miscStatusLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 162.0, cardW - 24.0, 24.0)];
-    _miscStatusLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
-    _miscStatusLabel.numberOfLines = 2;
-    [self.secondaryLabels addObject:_miscStatusLabel];
-    [miscCard addSubview:_miscStatusLabel];
+    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 422.0, cardW, 190.0)
+                                               manager:miscManager];
+    [_testPage addSubview:_miscView];
 
     [_bodyScrollView addSubview:_testPage];
 }
@@ -471,29 +352,16 @@
 
     [self styleSwitch:self.launcherToggleSwitch];
     [self styleSwitch:self.adsControlSwitch];
-    [self styleSwitch:self.showRolesSwitch];
-    [self styleSwitch:self.miscVoiceDeadSwitch];
-    [self styleSwitch:self.miscVoiceMutedSwitch];
-    [self styleSwitch:self.miscSpamThrowSwitch];
 
     self.opacitySlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
     self.opacitySlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
-    self.miscIdxToSlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
-    self.miscIdxToSlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
 
-    for (UITextView *tv in @[self.logsTextView, self.testDetailTextView]) {
-        tv.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
-        tv.textColor = [AdsOverlayTheme textPrimaryColor];
-        tv.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
-    }
+    self.logsTextView.backgroundColor = [AdsOverlayTheme panelBackgroundColor];
+    self.logsTextView.textColor = [AdsOverlayTheme textPrimaryColor];
+    self.logsTextView.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
 
-    self.testSearchField.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
-    self.testSearchField.textColor = [AdsOverlayTheme textPrimaryColor];
-    self.testSearchField.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
-    self.testSearchField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search player, role, or ID..."
-                                                                                attributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor]}];
-    self.testPlayerTable.separatorColor = [AdsOverlayTheme borderColor];
-    [self.testPlayerTable reloadData];
+    [self.hiddenRolesView applyTheme];
+    [self.miscView applyTheme];
 }
 
 - (void)styleSwitch:(UISwitch *)sw {
@@ -569,8 +437,6 @@
          entitlementService:(AdsEntitlementService *)entitlement
                    settings:(AdsControlSettings *)settings
                      logger:(AdsDiagnosticLogger *)logger
-         hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
-             miscController:(MiscTestController *)miscController
                   runtimeOk:(BOOL)runtimeOk {
     self.versionValue.text = @"Version: AdsControl 1.0.0 (ARM64)";
     self.initializationValue.text = @"Initialization: Active (UIKit Overlay)";
@@ -600,37 +466,8 @@
     self.refreshButton.alpha = entitlement.isChecking ? 0.55 : 1.0;
 
     self.logsTextView.text = [logger formattedLogs];
-
-    self.showRolesSwitch.on = hiddenRolesManager.showAllPlayerRoles;
-    HiddenRolesDashboardViewModel *vm = [hiddenRolesManager currentDashboard];
-    self.testSessionLabel.text = [NSString stringWithFormat:@"Match: %@ (%@)", vm.matchIdText, vm.matchStateText];
-    self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@ | %@", vm.dataSourceStatusText, vm.lastUpdatedText];
-    if (!hiddenRolesManager.showAllPlayerRoles) {
-        self.testPlayersLabel.text = @"Players: Hidden (SHOW ALL OFF)";
-        self.testVisibleRecords = @[];
-        self.testEmptyLabel.hidden = NO;
-        self.testEmptyLabel.text = @"SHOW ALL HIDDEN ROLES is OFF.\nRole table paused & hidden.";
-        self.testDetailTextView.text = @"SHOW ALL HIDDEN ROLES is OFF. Turn ON to inspect roles & abilities.";
-    } else {
-        self.testPlayersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, Unknown: %@)",
-                                      vm.playerCountText, vm.verifiedCountText, vm.unknownCountText];
-        self.testVisibleRecords = [hiddenRolesManager visibleRecords];
-        self.testEmptyLabel.hidden = (self.testVisibleRecords.count > 0);
-        self.testEmptyLabel.text = @"No authorized role data available.\nRoles remain Unknown.";
-        HiddenRolePlayerRecord *selected = [hiddenRolesManager selectedRecord];
-        self.testDetailTextView.text = [self.testPresenter formatDetailTextForRecord:selected];
-    }
-    [self.testPlayerTable reloadData];
-
-    self.miscVoiceDeadSwitch.on = miscController.voiceWhenDeadEnabled;
-    self.miscVoiceMutedSwitch.on = miscController.voiceWhenMutedEnabled;
-    self.miscIdxToSlider.value = (float)miscController.idxToSeatIndex;
-    self.miscIdxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)miscController.idxToSeatIndex];
-    self.miscSpamThrowSwitch.on = miscController.spamThrowEnabled;
-    self.miscStatusLabel.text = [NSString stringWithFormat:@"VoiceDead: %@ | VoiceMute: %@ | Throw: %@",
-                                 [MiscTestController labelForStatus:miscController.voiceWhenDeadStatus],
-                                 [MiscTestController labelForStatus:miscController.voiceWhenMutedStatus],
-                                 [MiscTestController labelForStatus:miscController.spamThrowStatus]];
+    [self.hiddenRolesView render];
+    [self.miscView render];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {
@@ -671,7 +508,7 @@
     if ([touch.view isKindOfClass:[UIControl class]] || [touch.view isKindOfClass:[UITextField class]]) {
         return NO;
     }
-    if ([touch.view isDescendantOfView:self.testPlayerTable]) {
+    if ([self.hiddenRolesView containsTableView:touch.view]) {
         return NO;
     }
     return YES;
@@ -718,41 +555,6 @@
 - (void)handleAdsControlSwitchChanged:(UISwitch *)sender {
     if (self.onAdsControlToggleChanged) self.onAdsControlToggleChanged(sender.isOn);
 }
-- (void)handleShowRolesSwitchChanged:(UISwitch *)sender {
-    if (self.onShowAllRolesToggleChanged) self.onShowAllRolesToggleChanged(sender.isOn);
-}
-- (void)handleMiscVoiceDeadChanged:(UISwitch *)sender {
-    if (self.onMiscVoiceDeadChanged) self.onMiscVoiceDeadChanged(sender.isOn);
-}
-- (void)handleMiscVoiceMutedChanged:(UISwitch *)sender {
-    if (self.onMiscVoiceMutedChanged) self.onMiscVoiceMutedChanged(sender.isOn);
-}
-- (void)handleMiscIdxToChanged:(UISlider *)sender {
-    NSInteger rounded = (NSInteger)(sender.value + 0.5f);
-    sender.value = (float)rounded;
-    self.miscIdxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)rounded];
-    if (self.onMiscIdxToChanged) self.onMiscIdxToChanged(rounded);
-}
-- (void)handleMiscSpamThrowChanged:(UISwitch *)sender {
-    if (self.onMiscSpamThrowChanged) self.onMiscSpamThrowChanged(sender.isOn);
-}
-- (void)handleTestRefresh { if (self.onTestRefreshTapped) self.onTestRefreshTapped(); }
-- (void)handleTestClear {
-    self.testSearchField.text = @"";
-    self.testExportFeedbackLabel.text = @"Test session cleared";
-    if (self.onTestClearTapped) self.onTestClearTapped();
-}
-- (void)handleTestExport {
-    self.testExportFeedbackLabel.text = @"Exported report to clipboard";
-    if (self.onTestExportTapped) self.onTestExportTapped();
-}
-- (void)handleTestSearchEdited:(UITextField *)sender {
-    if (self.onTestSearchChanged) self.onTestSearchChanged(sender.text ?: @"");
-}
-- (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    [textField resignFirstResponder];
-    return YES;
-}
 - (void)handleClearLogs {
     self.clipboardFeedbackLabel.text = @"Logs cleared";
     if (self.onClearLogsTapped) self.onClearLogsTapped();
@@ -780,39 +582,6 @@
     self.alpha = sender.value;
     self.opacityValueLabel.text = [NSString stringWithFormat:@"Menu Opacity: %.0f%%", sender.value * 100.0];
     if (self.onMenuOpacityChanged) self.onMenuOpacityChanged(sender.value);
-}
-
-#pragma mark - UITableViewDataSource & UITableViewDelegate
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return (NSInteger)self.testVisibleRecords.count;
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    static NSString *cellId = @"HiddenRoleCell";
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
-    if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:cellId];
-        cell.backgroundColor = [UIColor clearColor];
-        cell.textLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-        cell.selectedBackgroundView = [[UIView alloc] init];
-    }
-    cell.textLabel.textColor = [AdsOverlayTheme textPrimaryColor];
-    cell.detailTextLabel.textColor = [AdsOverlayTheme textPrimaryColor];
-    cell.selectedBackgroundView.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
-
-    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
-    cell.textLabel.text = [self.testPresenter formatRowTitleForRecord:record];
-    cell.detailTextLabel.text = [self.testPresenter formatRowSubtitleForRecord:record];
-    return cell;
-}
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];
-    if (self.onTestPlayerSelected && record.playerId.length > 0) {
-        self.onTestPlayerSelected(record.playerId);
-    }
 }
 
 @end

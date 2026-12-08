@@ -8,10 +8,6 @@ static NSString *const kAdsLauncherSizeKey = @"com.heallios.adscontrol.launcherS
 static NSString *const kAdsMenuOpacityKey = @"com.heallios.adscontrol.menuOpacity";
 static NSString *const kAdsControlEnabledKey = @"com.heallios.adscontrol.adsControlEnabled";
 static NSString *const kAdsShowAllRolesKey = @"com.heallios.adscontrol.showAllPlayerRoles";
-static NSString *const kMiscVoiceDeadKey = @"com.heallios.adscontrol.misc.voiceDead";
-static NSString *const kMiscVoiceMutedKey = @"com.heallios.adscontrol.misc.voiceMuted";
-static NSString *const kMiscIdxToKey = @"com.heallios.adscontrol.misc.idxTo";
-static NSString *const kMiscSpamThrowKey = @"com.heallios.adscontrol.misc.spamThrow";
 
 @implementation AdsFloatingPositionStore
 
@@ -57,18 +53,6 @@ static NSString *const kMiscSpamThrowKey = @"com.heallios.adscontrol.misc.spamTh
         }
         if ([defaults objectForKey:kAdsShowAllRolesKey] == nil) {
             [defaults setBool:NO forKey:kAdsShowAllRolesKey];
-        }
-        if ([defaults objectForKey:kMiscVoiceDeadKey] == nil) {
-            [defaults setBool:NO forKey:kMiscVoiceDeadKey];
-        }
-        if ([defaults objectForKey:kMiscVoiceMutedKey] == nil) {
-            [defaults setBool:NO forKey:kMiscVoiceMutedKey];
-        }
-        if ([defaults objectForKey:kMiscIdxToKey] == nil) {
-            [defaults setInteger:1 forKey:kMiscIdxToKey];
-        }
-        if ([defaults objectForKey:kMiscSpamThrowKey] == nil) {
-            [defaults setBool:NO forKey:kMiscSpamThrowKey];
         }
         [defaults synchronize];
     }
@@ -134,48 +118,6 @@ static NSString *const kMiscSpamThrowKey = @"com.heallios.adscontrol.misc.spamTh
 - (void)setShowAllPlayerRoles:(BOOL)showAllPlayerRoles {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     [defaults setBool:showAllPlayerRoles forKey:kAdsShowAllRolesKey];
-    [defaults synchronize];
-}
-
-- (BOOL)miscVoiceWhenDead {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kMiscVoiceDeadKey];
-}
-
-- (void)setMiscVoiceWhenDead:(BOOL)miscVoiceWhenDead {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setBool:miscVoiceWhenDead forKey:kMiscVoiceDeadKey];
-    [defaults synchronize];
-}
-
-- (BOOL)miscVoiceWhenMuted {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kMiscVoiceMutedKey];
-}
-
-- (void)setMiscVoiceWhenMuted:(BOOL)miscVoiceWhenMuted {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setBool:miscVoiceWhenMuted forKey:kMiscVoiceMutedKey];
-    [defaults synchronize];
-}
-
-- (NSInteger)miscIdxTo {
-    NSInteger raw = [[NSUserDefaults standardUserDefaults] integerForKey:kMiscIdxToKey];
-    return MIN(MAX(raw > 0 ? raw : 1, 1), 16);
-}
-
-- (void)setMiscIdxTo:(NSInteger)miscIdxTo {
-    NSInteger clamped = MIN(MAX(miscIdxTo, 1), 16);
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setInteger:clamped forKey:kMiscIdxToKey];
-    [defaults synchronize];
-}
-
-- (BOOL)miscSpamThrow {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kMiscSpamThrowKey];
-}
-
-- (void)setMiscSpamThrow:(BOOL)miscSpamThrow {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setBool:miscSpamThrow forKey:kMiscSpamThrowKey];
     [defaults synchronize];
 }
 

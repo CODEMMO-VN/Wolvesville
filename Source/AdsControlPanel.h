@@ -5,7 +5,7 @@
 @class AdsControlSettings;
 @class AdsDiagnosticLogger;
 @class HiddenRolesManager;
-@class MiscTestController;
+@class MiscManager;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -21,18 +21,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onThemeChanged)(BOOL isDark);
 @property (nonatomic, copy, nullable) void (^onResetSettingsTapped)(void);
 @property (nonatomic, copy, nullable) void (^onClearLogsTapped)(void);
-@property (nonatomic, copy, nullable) void (^onShowAllRolesToggleChanged)(BOOL enabled);
-@property (nonatomic, copy, nullable) void (^onTestRefreshTapped)(void);
-@property (nonatomic, copy, nullable) void (^onTestClearTapped)(void);
-@property (nonatomic, copy, nullable) void (^onTestExportTapped)(void);
-@property (nonatomic, copy, nullable) void (^onTestSearchChanged)(NSString *query);
-@property (nonatomic, copy, nullable) void (^onTestPlayerSelected)(NSString *playerId);
-@property (nonatomic, copy, nullable) void (^onMiscVoiceDeadChanged)(BOOL enabled);
-@property (nonatomic, copy, nullable) void (^onMiscVoiceMutedChanged)(BOOL enabled);
-@property (nonatomic, copy, nullable) void (^onMiscIdxToChanged)(NSInteger idxTo);
-@property (nonatomic, copy, nullable) void (^onMiscSpamThrowChanged)(BOOL enabled);
 
-- (instancetype)initWithContainerBounds:(CGRect)bounds opacity:(CGFloat)opacity;
+- (instancetype)initWithContainerBounds:(CGRect)bounds
+                                opacity:(CGFloat)opacity
+                     hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
+                            miscManager:(MiscManager *)miscManager
+                 onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged;
 - (void)applyTheme;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
 - (void)dismissAnimatedWithCompletion:(nullable void (^)(void))completion;
@@ -41,8 +35,6 @@ NS_ASSUME_NONNULL_BEGIN
          entitlementService:(AdsEntitlementService *)entitlement
                    settings:(AdsControlSettings *)settings
                      logger:(AdsDiagnosticLogger *)logger
-         hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
-             miscController:(MiscTestController *)miscController
                   runtimeOk:(BOOL)runtimeOk;
 
 @end

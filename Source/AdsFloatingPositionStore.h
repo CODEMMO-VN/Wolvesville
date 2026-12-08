@@ -18,10 +18,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) BOOL isDarkTheme;
 @property (nonatomic, assign) BOOL adsControlEnabled;
 @property (nonatomic, assign) BOOL showAllPlayerRoles;
-@property (nonatomic, assign) BOOL miscVoiceWhenDead;
-@property (nonatomic, assign) BOOL miscVoiceWhenMuted;
-@property (nonatomic, assign) NSInteger miscIdxTo;
-@property (nonatomic, assign) BOOL miscSpamThrow;
 
 - (instancetype)init;
 - (void)resetDefaults;

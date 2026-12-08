@@ -7,7 +7,7 @@
 #import "AdsStatusPresenter.h"
 #import "AdsDiagnosticLogger.h"
 #import "HiddenRolesManager.h"
-#import "MiscTestController.h"
+#import "MiscManager.h"
 
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
@@ -40,7 +40,7 @@
 @property (nonatomic, strong) AdsEntitlementService *entitlementService;
 @property (nonatomic, strong) AdsStatusPresenter *statusPresenter;
 @property (nonatomic, strong) HiddenRolesManager *hiddenRolesManager;
-@property (nonatomic, strong) MiscTestController *miscController;
+@property (nonatomic, strong) MiscManager *miscManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
 - (void)ensureOverlayAttached;
 - (void)togglePanel;
@@ -148,11 +148,7 @@
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
         self.hiddenRolesManager = [HiddenRolesManager sharedManager];
         self.hiddenRolesManager.showAllPlayerRoles = self.settings.showAllPlayerRoles;
-        self.miscController = [[MiscTestController alloc] init];
-        self.miscController.voiceWhenDeadEnabled = self.settings.miscVoiceWhenDead;
-        self.miscController.voiceWhenMutedEnabled = self.settings.miscVoiceWhenMuted;
-        self.miscController.idxToSeatIndex = self.settings.miscIdxTo;
-        self.miscController.spamThrowEnabled = self.settings.miscSpamThrow;
+        self.miscManager = [[MiscManager alloc] init];
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -191,10 +187,15 @@
     }
 
     [self.launcher setCompactDimmed:NO];
-    AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds opacity:self.settings.menuOpacity];
-    self.activePanel = panel;
-
     __weak typeof(self) weakSelf = self;
+    AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds
+                                                                      opacity:self.settings.menuOpacity
+                                                           hiddenRolesManager:self.hiddenRolesManager
+                                                                  miscManager:self.miscManager
+                                                       onShowAllRolesChanged:^(BOOL enabled) {
+        weakSelf.settings.showAllPlayerRoles = enabled;
+    }];
+    self.activePanel = panel;
     panel.onCloseTapped = ^{ [weakSelf closePanel]; };
     panel.onMinimizeTapped = ^{
         [weakSelf closePanel];
@@ -247,55 +248,6 @@
         [[AdsDiagnosticLogger sharedLogger] clearLogs];
         [weakSelf renderActivePanel];
     };
-    panel.onShowAllRolesToggleChanged = ^(BOOL enabled) {
-        weakSelf.settings.showAllPlayerRoles = enabled;
-        weakSelf.hiddenRolesManager.showAllPlayerRoles = enabled;
-        [weakSelf renderActivePanel];
-    };
-    panel.onTestRefreshTapped = ^{
-        [weakSelf.hiddenRolesManager refreshTestDataWithCompletion:^{
-            [weakSelf renderActivePanel];
-        }];
-        [weakSelf renderActivePanel];
-    };
-    panel.onTestClearTapped = ^{
-        [weakSelf.hiddenRolesManager clearTestSession];
-        [weakSelf.miscController stopActiveTestsForReason:@"Session Cleared"];
-        weakSelf.settings.miscSpamThrow = NO;
-        [weakSelf renderActivePanel];
-    };
-    panel.onTestExportTapped = ^{
-        NSString *report = [weakSelf.hiddenRolesManager exportReport];
-        [UIPasteboard generalPasteboard].string = report ?: @"";
-        [weakSelf renderActivePanel];
-    };
-    panel.onTestSearchChanged = ^(NSString *query) {
-        weakSelf.hiddenRolesManager.searchQuery = query;
-        [weakSelf renderActivePanel];
-    };
-    panel.onTestPlayerSelected = ^(NSString *playerId) {
-        weakSelf.hiddenRolesManager.selectedPlayerId = playerId;
-        [weakSelf renderActivePanel];
-    };
-    panel.onMiscVoiceDeadChanged = ^(BOOL enabled) {
-        weakSelf.settings.miscVoiceWhenDead = enabled;
-        weakSelf.miscController.voiceWhenDeadEnabled = enabled;
-        [weakSelf renderActivePanel];
-    };
-    panel.onMiscVoiceMutedChanged = ^(BOOL enabled) {
-        weakSelf.settings.miscVoiceWhenMuted = enabled;
-        weakSelf.miscController.voiceWhenMutedEnabled = enabled;
-        [weakSelf renderActivePanel];
-    };
-    panel.onMiscIdxToChanged = ^(NSInteger idxTo) {
-        weakSelf.settings.miscIdxTo = idxTo;
-        weakSelf.miscController.idxToSeatIndex = idxTo;
-    };
-    panel.onMiscSpamThrowChanged = ^(BOOL enabled) {
-        weakSelf.settings.miscSpamThrow = enabled;
-        weakSelf.miscController.spamThrowEnabled = enabled;
-        [weakSelf renderActivePanel];
-    };
 
     [self renderActivePanel];
     [panel showAnimatedNearPoint:self.launcher.center inContainer:self.overlayRoot];
@@ -315,8 +267,6 @@
                        entitlementService:self.entitlementService
                                  settings:self.settings
                                    logger:[AdsDiagnosticLogger sharedLogger]
-                       hiddenRolesManager:self.hiddenRolesManager
-                           miscController:self.miscController
                                 runtimeOk:(self.overlayRoot.superview != nil)];
 }
 
