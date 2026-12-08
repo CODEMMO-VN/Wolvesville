@@ -305,8 +305,8 @@
     [_testPage addSubview:dashCard];
 
     UILabel *toggleLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 10.0, cardW - 80.0, 22.0)];
-    toggleLbl.text = @"SHOW ALL HIDDEN ROLES";
-    toggleLbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightBold];
+    toggleLbl.text = @"SHOW ALL PLAYER ROLES";
+    toggleLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightBold];
     [self.primaryLabels addObject:toggleLbl];
     [dashCard addSubview:toggleLbl];
 
@@ -707,14 +707,14 @@
     static NSString *cellId = @"HiddenRoleCell";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellId];
     if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellId];
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:cellId];
         cell.backgroundColor = [UIColor clearColor];
-        cell.textLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
-        cell.detailTextLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
+        cell.textLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+        cell.detailTextLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
         cell.selectedBackgroundView = [[UIView alloc] init];
     }
     cell.textLabel.textColor = [AdsOverlayTheme textPrimaryColor];
-    cell.detailTextLabel.textColor = [AdsOverlayTheme textSecondaryColor];
+    cell.detailTextLabel.textColor = [AdsOverlayTheme textPrimaryColor];
     cell.selectedBackgroundView.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
 
     HiddenRolePlayerRecord *record = self.testVisibleRecords[(NSUInteger)indexPath.row];

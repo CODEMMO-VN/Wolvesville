@@ -57,18 +57,16 @@
 }
 
 - (NSString *)formatRowTitleForRecord:(HiddenRolePlayerRecord *)record {
-    NSString *name = (record.displayName.length > 0) ? record.displayName : record.playerId;
-    NSString *scope = record.isLocalPlayer ? @" [YOU]" : @"";
-    NSString *role = (record.roleDisplayName.length > 0) ? record.roleDisplayName : @"Unknown";
-    return [NSString stringWithFormat:@"%@%@ - %@", name, scope, role];
+    NSString *name = (record.displayName.length > 0) ? record.displayName : (record.playerId ?: @"Unknown");
+    return record.isLocalPlayer ? [NSString stringWithFormat:@"%@ [YOU]", name] : name;
 }
 
 - (NSString *)formatRowSubtitleForRecord:(HiddenRolePlayerRecord *)record {
-    NSString *status = [HiddenRolePlayerRecord labelForVerificationStatus:record.verificationStatus];
-    NSString *faction = (record.faction.length > 0) ? record.faction : @"Unknown";
-    NSString *ability = (record.roleAbility.length > 0) ? record.roleAbility : @"Unknown";
-    NSString *roleStatus = (record.roleStatus.length > 0) ? record.roleStatus : @"Unknown";
-    return [NSString stringWithFormat:@"%@ | %@ | %@ | %@ | %@", status, faction, ability, roleStatus, record.playerId ?: @"-"];
+    NSString *role = (record.roleDisplayName.length > 0) ? record.roleDisplayName : @"Unknown";
+    if (record.verificationStatus == HiddenRoleStatusUnknown) {
+        return @"Unknown";
+    }
+    return role;
 }
 
 - (NSString *)formatDetailTextForRecord:(nullable HiddenRolePlayerRecord *)record {

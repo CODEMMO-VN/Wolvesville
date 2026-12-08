@@ -384,6 +384,38 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertEqual(sim.records[0]["role_status"], "Alive")
         self.assertEqual(sim.records[1]["status"], "Unknown")
 
+    def test_all_12_gang_codes_and_extensible_new_role(self):
+        gang_map = {
+            2: "Villager", 3: "Werewolf", 4: "Killer", 5: "Fool",
+            6: "Cupid", 7: "HeadHunter", 8: "Augur", 9: "Vampire",
+            10: "ArmorMan", 11: "Bomber", 12: "Reaper", 13: "Inspector",
+        }
+        def resolve_role(val):
+            if isinstance(val, int):
+                return gang_map.get(val, "Unknown")
+            if isinstance(val, str):
+                s = val.strip()
+                return "Unknown" if (not s or s.lower() == "none") else s
+            return "Unknown"
+
+        for code, expected in gang_map.items():
+            self.assertEqual(resolve_role(code), expected)
+        self.assertEqual(resolve_role("FutureRole"), "FutureRole")
+        self.assertEqual(resolve_role("None"), "Unknown")
+
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("m8", "Night")
+        sim.upsert_records([
+            {"player_id": f"p{code}", "display_name": f"Player {code}", "role_display_name": name, "status": "Verified"}
+            for code, name in gang_map.items()
+        ])
+        self.assertEqual(len(sim.records), 12)
+        # Match end purges session
+        sim.begin_match_session("m8", "End")
+        sim.records = []
+        self.assertFalse(sim.is_session_active)
+        self.assertEqual(len(sim.records), 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

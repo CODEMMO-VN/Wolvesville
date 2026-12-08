@@ -82,7 +82,11 @@
         rec.playerId = [p[@"playerId"] isKindOfClass:[NSString class]] ? p[@"playerId"] : @"";
         rec.displayName = [p[@"displayName"] isKindOfClass:[NSString class]] ? p[@"displayName"] : @"Unknown";
         rec.roleId = [p[@"roleId"] isKindOfClass:[NSString class]] ? p[@"roleId"] : @"";
-        rec.roleDisplayName = [p[@"roleDisplayName"] isKindOfClass:[NSString class]] ? p[@"roleDisplayName"] : @"Unknown";
+        id rawRoleName = p[@"roleDisplayName"] ?: p[@"gangCode"];
+        rec.roleDisplayName = [HiddenRolePlayerRecord roleNameForGangCodeValue:rawRoleName];
+        if (rec.roleId.length == 0 && ![rec.roleDisplayName isEqualToString:@"Unknown"]) {
+            rec.roleId = [rec.roleDisplayName lowercaseString];
+        }
         rec.faction = [p[@"faction"] isKindOfClass:[NSString class]] ? p[@"faction"] : @"Unknown";
         rec.roleAbility = ([p[@"roleAbility"] isKindOfClass:[NSString class]] && [p[@"roleAbility"] length] > 0) ? p[@"roleAbility"] : @"Unknown";
         rec.roleStatus = ([p[@"roleStatus"] isKindOfClass:[NSString class]] && [p[@"roleStatus"] length] > 0) ? p[@"roleStatus"] : @"Unknown";

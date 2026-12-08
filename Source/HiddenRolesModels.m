@@ -45,4 +45,32 @@
     }
 }
 
++ (NSString *)roleNameForGangCodeValue:(id _Nullable)gangCodeValue {
+    if ([gangCodeValue isKindOfClass:[NSNumber class]]) {
+        switch ([gangCodeValue integerValue]) {
+            case 2: return @"Villager";
+            case 3: return @"Werewolf";
+            case 4: return @"Killer";
+            case 5: return @"Fool";
+            case 6: return @"Cupid";
+            case 7: return @"HeadHunter";
+            case 8: return @"Augur";
+            case 9: return @"Vampire";
+            case 10: return @"ArmorMan";
+            case 11: return @"Bomber";
+            case 12: return @"Reaper";
+            case 13: return @"Inspector";
+            default: return @"Unknown";
+        }
+    }
+    if ([gangCodeValue isKindOfClass:[NSString class]]) {
+        NSString *trimmed = [(NSString *)gangCodeValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (trimmed.length == 0 || [trimmed caseInsensitiveCompare:@"None"] == NSOrderedSame) {
+            return @"Unknown";
+        }
+        return trimmed; // Extensible for any new role added by game updates
+    }
+    return @"Unknown";
+}
+
 @end

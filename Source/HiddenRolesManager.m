@@ -67,7 +67,10 @@
             strongSelf.selectedPlayerId = nil;
         }
 
-        if (strongSelf.matchTracker.currentMatchId.length > 0) {
+        if (state == HiddenRoleMatchStateEnd) {
+            [strongSelf.repository clearAll];
+            strongSelf.selectedPlayerId = nil;
+        } else if (strongSelf.matchTracker.currentMatchId.length > 0) {
             NSDate *now = [NSDate date];
             NSMutableArray<HiddenRolePlayerRecord *> *validated = [NSMutableArray arrayWithCapacity:records.count];
             for (HiddenRolePlayerRecord *raw in records) {
