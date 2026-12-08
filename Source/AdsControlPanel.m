@@ -494,16 +494,6 @@
                                                                                 attributes:@{NSForegroundColorAttributeName: [AdsOverlayTheme textSecondaryColor]}];
     self.testPlayerTable.separatorColor = [AdsOverlayTheme borderColor];
     [self.testPlayerTable reloadData];
-
-    self.miscVoiceDeadSwitch.on = miscController.voiceWhenDeadEnabled;
-    self.miscVoiceMutedSwitch.on = miscController.voiceWhenMutedEnabled;
-    self.miscIdxToSlider.value = (float)miscController.idxToSeatIndex;
-    self.miscIdxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)miscController.idxToSeatIndex];
-    self.miscSpamThrowSwitch.on = miscController.spamThrowEnabled;
-    self.miscStatusLabel.text = [NSString stringWithFormat:@"VoiceDead: %@ | VoiceMute: %@ | Throw: %@",
-                                 [MiscTestController labelForStatus:miscController.voiceWhenDeadStatus],
-                                 [MiscTestController labelForStatus:miscController.voiceWhenMutedStatus],
-                                 [MiscTestController labelForStatus:miscController.spamThrowStatus]];
 }
 
 - (void)styleSwitch:(UISwitch *)sw {
