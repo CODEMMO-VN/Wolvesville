@@ -93,6 +93,7 @@
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self.miscManager stopActiveTestsForReason:@"Lifecycle Dealloc"];
 }
 
 - (UIWindow *)findActiveKeyWindow {

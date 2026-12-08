@@ -40,6 +40,9 @@
 - (void)setIdxToSeatIndex:(NSInteger)seatIdxTo {
     NSInteger clamped = [self.idxToController updateSeatIdxTo:seatIdxTo];
     self.settings.idxToSeatIndex = clamped;
+    if (self.throwItemController.enabled) {
+        [self.throwItemController applyEnabled:YES targetSeatIdx:clamped];
+    }
 }
 
 - (void)setSpamThrowEnabled:(BOOL)enabled {

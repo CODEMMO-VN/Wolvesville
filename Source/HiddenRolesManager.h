@@ -18,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, readonly) HiddenRolesPresenter *presenter;
 @property (nonatomic, strong, readonly) HiddenRolesLogger *logger;
 
+@property (nonatomic, copy, nullable) void (^onMatchEnded)(void);
 @property (nonatomic, assign) BOOL showAllPlayerRoles;
 @property (nonatomic, copy, nullable) NSString *selectedPlayerId;
 @property (nonatomic, copy, nullable) NSString *searchQuery;

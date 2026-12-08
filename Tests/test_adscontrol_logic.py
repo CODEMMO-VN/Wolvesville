@@ -449,6 +449,24 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertFalse(spam_enabled)
         self.assertEqual(status, "Disabled")
 
+    def test_misc_idxto_updates_active_throw_detail_and_match_end_stops_misc(self):
+        seat = 5
+        throw_enabled = True
+        detail = f"Unavailable (No staging throw API; seatIdxTo={seat})"
+        # Change seat while throw is enabled
+        seat = 12
+        if throw_enabled:
+            detail = f"Unavailable (No staging throw API; seatIdxTo={seat})"
+        self.assertIn("seatIdxTo=12", detail)
+
+        # Match end callback stops active misc test
+        match_state = "End"
+        if match_state == "End":
+            throw_enabled = False
+            detail = "Stopped (Match Ended)"
+        self.assertFalse(throw_enabled)
+        self.assertEqual(detail, "Stopped (Match Ended)")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

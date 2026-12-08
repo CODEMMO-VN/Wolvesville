@@ -306,6 +306,10 @@
     _hiddenRolesView.onShowAllToggled = onShowAllRolesChanged;
     __weak typeof(self) weakSelf = self;
     __weak MiscManager *weakMisc = miscManager;
+    hiddenRolesManager.onMatchEnded = ^{
+        [weakMisc stopActiveTestsForReason:@"Match Ended"];
+        [weakSelf.miscView render];
+    };
     _hiddenRolesView.onSessionCleared = ^{
         [weakMisc stopActiveTestsForReason:@"Session Cleared"];
         [weakSelf.miscView render];
