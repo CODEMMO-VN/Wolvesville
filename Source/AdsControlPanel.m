@@ -305,8 +305,8 @@
     [_testPage addSubview:dashCard];
 
     UILabel *toggleLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 10.0, cardW - 80.0, 22.0)];
-    toggleLbl.text = @"Show All Player Roles";
-    toggleLbl.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+    toggleLbl.text = @"SHOW ALL HIDDEN ROLES";
+    toggleLbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightBold];
     [self.primaryLabels addObject:toggleLbl];
     [dashCard addSubview:toggleLbl];
 
@@ -546,11 +546,11 @@
     self.testSessionLabel.text = [NSString stringWithFormat:@"Match: %@ (%@)", vm.matchIdText, vm.matchStateText];
     self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@ | %@", vm.dataSourceStatusText, vm.lastUpdatedText];
     if (!hiddenRolesManager.showAllPlayerRoles) {
-        self.testPlayersLabel.text = @"Players: Hidden (Switch OFF)";
+        self.testPlayersLabel.text = @"Players: Hidden (SHOW ALL OFF)";
         self.testVisibleRecords = @[];
         self.testEmptyLabel.hidden = NO;
-        self.testEmptyLabel.text = @"Show All Player Roles is OFF.\nRole display is hidden.";
-        self.testDetailTextView.text = @"Show All Player Roles is OFF. Turn ON to inspect player roles.";
+        self.testEmptyLabel.text = @"SHOW ALL HIDDEN ROLES is OFF.\nRole table paused & hidden.";
+        self.testDetailTextView.text = @"SHOW ALL HIDDEN ROLES is OFF. Turn ON to inspect roles & abilities.";
     } else {
         self.testPlayersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, Unknown: %@)",
                                       vm.playerCountText, vm.verifiedCountText, vm.unknownCountText];

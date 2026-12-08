@@ -66,7 +66,9 @@
 - (NSString *)formatRowSubtitleForRecord:(HiddenRolePlayerRecord *)record {
     NSString *status = [HiddenRolePlayerRecord labelForVerificationStatus:record.verificationStatus];
     NSString *faction = (record.faction.length > 0) ? record.faction : @"Unknown";
-    return [NSString stringWithFormat:@"%@ | %@ | %@", status, faction, record.playerId ?: @"-"];
+    NSString *ability = (record.roleAbility.length > 0) ? record.roleAbility : @"Unknown";
+    NSString *roleStatus = (record.roleStatus.length > 0) ? record.roleStatus : @"Unknown";
+    return [NSString stringWithFormat:@"%@ | %@ | %@ | %@ | %@", status, faction, ability, roleStatus, record.playerId ?: @"-"];
 }
 
 - (NSString *)formatDetailTextForRecord:(nullable HiddenRolePlayerRecord *)record {
@@ -78,18 +80,20 @@
     return [NSString stringWithFormat:
             @"Player: %@ (%@)\n"
             @"Account: %@\n"
-            @"Role: %@ (%@)\n"
-            @"Faction: %@\n"
-            @"Status: %@\n"
-            @"Source: %@\n"
-            @"Match ID: %@\n"
-            @"Updated: %@",
+            @"Hidden Role: %@ (%@)\n"
+            @"Team/Faction: %@\n"
+            @"Role Ability: %@\n"
+            @"Role Status: %@\n"
+            @"Verification: %@\n"
+            @"Source: %@ | Match: %@ | %@",
             record.displayName ?: @"Unknown",
             record.playerId ?: @"-",
             record.isLocalPlayer ? @"Current Account" : @"Other Player",
             record.roleDisplayName ?: @"Unknown",
             record.roleId ?: @"unknown",
             record.faction ?: @"Unknown",
+            record.roleAbility ?: @"Unknown",
+            record.roleStatus ?: @"Unknown",
             status,
             record.dataSource ?: @"None",
             record.matchId ?: @"None",

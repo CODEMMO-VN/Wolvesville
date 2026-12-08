@@ -352,6 +352,38 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertTrue(visible[0]["is_local"])
         self.assertFalse(visible[1]["is_local"])
 
+    def test_show_all_hidden_roles_and_abilities_fields(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("m7", "Night")
+        sim.upsert_records([
+            {
+                "player_id": "p10",
+                "display_name": "Alpha",
+                "role_id": "augur",
+                "role_display_name": "Augur",
+                "faction": "Villager",
+                "role_ability": "AbilityNight: Inspect",
+                "role_status": "Alive",
+                "is_local": False,
+                "status": "Verified",
+            },
+            {
+                "player_id": "p11",
+                "display_name": "Beta",
+                "role_id": "unknown",
+                "role_display_name": "Unknown",
+                "faction": "Unknown",
+                "role_ability": "Unknown",
+                "role_status": "Alive",
+                "is_local": False,
+                "status": "Unknown",
+            },
+        ])
+        self.assertEqual(len(sim.records), 2)
+        self.assertEqual(sim.records[0]["role_ability"], "AbilityNight: Inspect")
+        self.assertEqual(sim.records[0]["role_status"], "Alive")
+        self.assertEqual(sim.records[1]["status"], "Unknown")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

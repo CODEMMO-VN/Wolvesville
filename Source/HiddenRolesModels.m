@@ -10,6 +10,8 @@
         _roleId = @"";
         _roleDisplayName = @"Unknown";
         _faction = @"Unknown";
+        _roleAbility = @"Unknown";
+        _roleStatus = @"Unknown";
         _dataSource = @"None";
         _matchId = @"";
         _timestamp = [NSDate date];

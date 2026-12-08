@@ -27,6 +27,8 @@ typedef NS_ENUM(NSInteger, HiddenRoleMatchState) {
 @property (nonatomic, copy) NSString *roleId;
 @property (nonatomic, copy) NSString *roleDisplayName;
 @property (nonatomic, copy) NSString *faction;
+@property (nonatomic, copy) NSString *roleAbility;
+@property (nonatomic, copy) NSString *roleStatus;
 @property (nonatomic, copy) NSString *dataSource;
 @property (nonatomic, copy) NSString *matchId;
 @property (nonatomic, strong) NSDate *timestamp;

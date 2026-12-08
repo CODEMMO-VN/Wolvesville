@@ -84,6 +84,8 @@
         rec.roleId = [p[@"roleId"] isKindOfClass:[NSString class]] ? p[@"roleId"] : @"";
         rec.roleDisplayName = [p[@"roleDisplayName"] isKindOfClass:[NSString class]] ? p[@"roleDisplayName"] : @"Unknown";
         rec.faction = [p[@"faction"] isKindOfClass:[NSString class]] ? p[@"faction"] : @"Unknown";
+        rec.roleAbility = ([p[@"roleAbility"] isKindOfClass:[NSString class]] && [p[@"roleAbility"] length] > 0) ? p[@"roleAbility"] : @"Unknown";
+        rec.roleStatus = ([p[@"roleStatus"] isKindOfClass:[NSString class]] && [p[@"roleStatus"] length] > 0) ? p[@"roleStatus"] : @"Unknown";
         rec.dataSource = self.sourceName;
         rec.matchId = matchId ?: @"";
         rec.timestamp = [NSDate date];
