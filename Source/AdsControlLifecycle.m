@@ -161,13 +161,11 @@
         };
     }
 
-    if (self.overlayRoot.superview != keyWindow) {
-        [self.overlayRoot removeFromSuperview];
+    // Only attach once to the primary app window; never move onto transient login/alert windows.
+    if (!self.overlayRoot.superview) {
         self.overlayRoot.frame = keyWindow.bounds;
         [keyWindow addSubview:self.overlayRoot];
         [self.dragHandler applyStoredPosition];
-    } else {
-        [keyWindow bringSubviewToFront:self.overlayRoot];
     }
 }
 

@@ -61,7 +61,11 @@
     CGRect safe = [self safeBoundsForTarget];
     CGFloat x = CGRectGetMinX(safe) + norm.x * CGRectGetWidth(safe);
     CGFloat y = CGRectGetMinY(safe) + norm.y * CGRectGetHeight(safe);
-    self.targetView.center = CGPointMake(x, y);
+    CGPoint target = CGPointMake(x, y);
+    if (fabs(self.targetView.center.x - target.x) > 0.5 ||
+        fabs(self.targetView.center.y - target.y) > 0.5) {
+        self.targetView.center = target;
+    }
 }
 
 - (void)reclampToSafeArea {
