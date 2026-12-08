@@ -67,7 +67,7 @@
             strongSelf.selectedPlayerId = nil;
         }
 
-        if (records.count > 0 && strongSelf.matchTracker.currentMatchId.length > 0) {
+        if (strongSelf.matchTracker.currentMatchId.length > 0) {
             NSDate *now = [NSDate date];
             NSMutableArray<HiddenRolePlayerRecord *> *validated = [NSMutableArray arrayWithCapacity:records.count];
             for (HiddenRolePlayerRecord *raw in records) {
@@ -76,7 +76,7 @@
                                                                                    now:now];
                 [validated addObject:checked];
             }
-            [strongSelf.repository upsertRecords:validated];
+            [strongSelf.repository replaceRecords:validated forMatchId:strongSelf.matchTracker.currentMatchId];
         } else if (matchChanged) {
             [strongSelf.repository clearAll];
         }

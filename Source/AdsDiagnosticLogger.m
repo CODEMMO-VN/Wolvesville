@@ -38,12 +38,15 @@ static const NSUInteger kMaxDiagnosticEntries = 60;
 }
 
 - (void)logCategory:(NSString *)category message:(NSString *)message {
-    NSString *line = [NSString stringWithFormat:@"[%@] [%@] %@", [self currentTimestamp], category, message];
+    __weak typeof(self) weakSelf = self;
     dispatch_async(self.syncQueue, ^{
-        if (self.entries.count >= kMaxDiagnosticEntries) {
-            [self.entries removeObjectAtIndex:0];
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        NSString *line = [NSString stringWithFormat:@"[%@] [%@] %@", [strongSelf currentTimestamp], category, message];
+        if (strongSelf.entries.count >= kMaxDiagnosticEntries) {
+            [strongSelf.entries removeObjectAtIndex:0];
         }
-        [self.entries addObject:line];
+        [strongSelf.entries addObject:line];
     });
 }
 

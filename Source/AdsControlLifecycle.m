@@ -295,6 +295,7 @@
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:@"Refreshing entitlement status"];
     __weak typeof(self) weakSelf = self;
     [self.entitlementService verifyWithCompletion:^(AdsEntitlementState state, NSString *detail) {
+        [weakSelf.statusPresenter refreshTimestamp];
         [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:detail];
         [weakSelf renderActivePanel];
     }];

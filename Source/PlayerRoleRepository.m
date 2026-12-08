@@ -50,6 +50,25 @@
     });
 }
 
+- (void)replaceRecords:(NSArray<HiddenRolePlayerRecord *> *)records forMatchId:(NSString *)matchId {
+    NSString *nextId = matchId ?: @"";
+    __weak typeof(self) weakSelf = self;
+    dispatch_sync(self.syncQueue, ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf.recordsByPlayerId removeAllObjects];
+        [strongSelf.orderedPlayerIds removeAllObjects];
+        strongSelf.activeMatchId = nextId;
+        for (HiddenRolePlayerRecord *rec in records) {
+            if (rec.playerId.length == 0) continue;
+            if (!strongSelf.recordsByPlayerId[rec.playerId]) {
+                [strongSelf.orderedPlayerIds addObject:rec.playerId];
+            }
+            strongSelf.recordsByPlayerId[rec.playerId] = rec;
+        }
+    });
+}
+
 - (NSArray<HiddenRolePlayerRecord *> *)allRecords {
     __block NSArray<HiddenRolePlayerRecord *> *out = @[];
     __weak typeof(self) weakSelf = self;

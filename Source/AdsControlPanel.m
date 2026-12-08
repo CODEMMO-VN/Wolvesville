@@ -29,6 +29,7 @@
 @property (nonatomic, strong) UILabel *initializationValue;
 @property (nonatomic, strong) UILabel *runtimeValue;
 @property (nonatomic, strong) UILabel *connectionValue;
+@property (nonatomic, strong) UILabel *lastCheckValue;
 @property (nonatomic, strong) UILabel *diagSummaryValue;
 
 // Set
@@ -161,11 +162,12 @@
     UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 212.0)];
     [_dashboardPage addSubview:card];
 
-    CGFloat y = 14.0;
-    _versionValue = [self addRow:@"Version:" atY:y cardW:cardW inParent:card]; y += 36.0;
-    _initializationValue = [self addRow:@"Initialization:" atY:y cardW:cardW inParent:card]; y += 36.0;
-    _runtimeValue = [self addRow:@"Runtime:" atY:y cardW:cardW inParent:card]; y += 36.0;
-    _connectionValue = [self addRow:@"Connection:" atY:y cardW:cardW inParent:card]; y += 36.0;
+    CGFloat y = 10.0;
+    _versionValue = [self addRow:@"Version:" atY:y cardW:cardW inParent:card]; y += 32.0;
+    _initializationValue = [self addRow:@"Initialization:" atY:y cardW:cardW inParent:card]; y += 32.0;
+    _runtimeValue = [self addRow:@"Runtime:" atY:y cardW:cardW inParent:card]; y += 32.0;
+    _connectionValue = [self addRow:@"Connection:" atY:y cardW:cardW inParent:card]; y += 32.0;
+    _lastCheckValue = [self addRow:@"Last Check:" atY:y cardW:cardW inParent:card]; y += 32.0;
     _diagSummaryValue = [self addRow:@"Diagnostics:" atY:y cardW:cardW inParent:card];
     [_bodyScrollView addSubview:_dashboardPage];
 }
@@ -515,6 +517,7 @@
     self.runtimeValue.text = runtimeOk ? @"Runtime: Attached to KeyWindow" : @"Runtime: Pending Window";
     self.connectionValue.text = [NSString stringWithFormat:@"Connection: %@",
                                  entitlement.lastErrorCode == AdsEntitlementErrorOffline ? @"Offline" : @"Network Checked"];
+    self.lastCheckValue.text = [NSString stringWithFormat:@"Last Check: %@", presenter.lastUpdatedString];
     self.diagSummaryValue.text = [NSString stringWithFormat:@"Diagnostics: %lu events", (unsigned long)[logger entryCount]];
 
     self.launcherToggleSwitch.on = settings.launcherVisible;
@@ -542,15 +545,15 @@
     HiddenRolesDashboardViewModel *vm = [hiddenRolesManager currentDashboard];
     self.testSessionLabel.text = [NSString stringWithFormat:@"Match: %@ (%@)", vm.matchIdText, vm.matchStateText];
     self.testSourceLabel.text = [NSString stringWithFormat:@"Source: %@ | %@", vm.dataSourceStatusText, vm.lastUpdatedText];
-    self.testPlayersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, Unknown: %@)",
-                                  vm.playerCountText, vm.verifiedCountText, vm.unknownCountText];
-
     if (!hiddenRolesManager.showAllPlayerRoles) {
+        self.testPlayersLabel.text = @"Players: Hidden (Switch OFF)";
         self.testVisibleRecords = @[];
         self.testEmptyLabel.hidden = NO;
         self.testEmptyLabel.text = @"Show All Player Roles is OFF.\nRole display is hidden.";
         self.testDetailTextView.text = @"Show All Player Roles is OFF. Turn ON to inspect player roles.";
     } else {
+        self.testPlayersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, Unknown: %@)",
+                                      vm.playerCountText, vm.verifiedCountText, vm.unknownCountText];
         self.testVisibleRecords = [hiddenRolesManager visibleRecords];
         self.testEmptyLabel.hidden = (self.testVisibleRecords.count > 0);
         self.testEmptyLabel.text = @"No authorized role data available.\nRoles remain Unknown.";
