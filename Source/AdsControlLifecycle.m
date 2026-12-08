@@ -5,13 +5,13 @@
 #import "AdsControlPanel.h"
 #import "AdsEntitlementService.h"
 #import "AdsStatusPresenter.h"
+#import "AdsDiagnosticLogger.h"
 
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
 @end
 
 @implementation AdsControlOverlayContainerView
-// Pass-through touches outside launcher and panel so gameplay input is never blocked.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
     return (hit == self) ? nil : hit;
@@ -53,12 +53,12 @@
 
 - (void)startIfTargetApplication {
     if (self.started) return;
-    // Skip app extensions (.appex); allow ESign-re-signed Bundle IDs when injected into the target app bundle.
     NSString *bundlePath = [[NSBundle mainBundle] bundlePath];
     if ([bundlePath hasSuffix:@".appex"]) {
         return;
     }
     self.started = YES;
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"INIT" message:@"AdsControl initialized"];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleAppDidBecomeActive)
@@ -90,9 +90,7 @@
     if (@available(iOS 13.0, *)) {
         UIWindow *fallback = nil;
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (![scene isKindOfClass:[UIWindowScene class]]) {
-                continue;
-            }
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
             if (scene.activationState != UISceneActivationStateForegroundActive &&
                 scene.activationState != UISceneActivationStateForegroundInactive) {
                 continue;
@@ -108,10 +106,7 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     UIWindow *legacy = [UIApplication sharedApplication].keyWindow;
-    if (!legacy) {
-        legacy = [UIApplication sharedApplication].windows.firstObject;
-    }
-    return legacy;
+    return legacy ? legacy : [UIApplication sharedApplication].windows.firstObject;
 #pragma clang diagnostic pop
 }
 
@@ -127,6 +122,7 @@
             self.overlayRoot.frame = self.overlayRoot.superview.bounds;
             [self.dragHandler reclampToSafeArea];
             [self.activePanel reclampToSafeArea];
+            [[AdsDiagnosticLogger sharedLogger] logCategory:@"LAYOUT" message:@"Orientation updated"];
         }
     });
 }
@@ -144,7 +140,8 @@
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 
-        self.launcher = [[AdsFloatingLauncher alloc] initWithFrame:CGRectMake(0, 0, 48.0, 48.0)];
+        CGFloat sz = self.settings.launcherSize;
+        self.launcher = [[AdsFloatingLauncher alloc] initWithFrame:CGRectMake(0, 0, sz, sz)];
         self.launcher.hidden = !self.settings.launcherVisible;
         [self.overlayRoot addSubview:self.launcher];
 
@@ -161,11 +158,11 @@
         };
     }
 
-    // Only attach once to the primary app window; never move onto transient login/alert windows.
     if (!self.overlayRoot.superview) {
         self.overlayRoot.frame = keyWindow.bounds;
         [keyWindow addSubview:self.overlayRoot];
         [self.dragHandler applyStoredPosition];
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ATTACH" message:@"Attached overlay to primary UIWindow"];
     }
 }
 
@@ -176,7 +173,7 @@
     }
 
     [self.launcher setCompactDimmed:NO];
-    AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds];
+    AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds opacity:self.settings.menuOpacity];
     self.activePanel = panel;
 
     __weak typeof(self) weakSelf = self;
@@ -187,21 +184,41 @@
     };
     panel.onRefreshTapped = ^{ [weakSelf refreshEntitlement]; };
     panel.onOpenPurchaseTapped = ^{
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:@"Opened official Remove Ads info"];
         [weakSelf.statusPresenter updateAdStatus:@"Use in-game Home -> Remove Ads"
                                     interstitial:@"Managed by DataAdmin"
                                         rewarded:@"Opt-in only"];
-        [weakSelf.activePanel renderWithPresenter:weakSelf.statusPresenter
-                               entitlementService:weakSelf.entitlementService
-                                  launcherVisible:weakSelf.settings.launcherVisible];
+        [weakSelf renderActivePanel];
     };
     panel.onLauncherToggleChanged = ^(BOOL visible) {
         weakSelf.settings.launcherVisible = visible;
         weakSelf.launcher.hidden = !visible;
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"SETTINGS" message:visible ? @"Launcher visible=YES" : @"Launcher visible=NO"];
+    };
+    panel.onLauncherSizeChanged = ^(CGFloat sizePt) {
+        weakSelf.settings.launcherSize = sizePt;
+        [weakSelf.launcher applyLauncherSize:sizePt];
+        [weakSelf.dragHandler reclampToSafeArea];
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"SETTINGS" message:[NSString stringWithFormat:@"Launcher size=%.0fpt", sizePt]];
+    };
+    panel.onMenuOpacityChanged = ^(CGFloat opacity) {
+        weakSelf.settings.menuOpacity = opacity;
+    };
+    panel.onResetSettingsTapped = ^{
+        [weakSelf.settings resetDefaults];
+        [weakSelf.positionStore resetPosition];
+        [weakSelf.launcher applyLauncherSize:weakSelf.settings.launcherSize];
+        weakSelf.launcher.hidden = !weakSelf.settings.launcherVisible;
+        [weakSelf.dragHandler applyStoredPosition];
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"SETTINGS" message:@"Reset settings to defaults"];
+        [weakSelf renderActivePanel];
+    };
+    panel.onClearLogsTapped = ^{
+        [[AdsDiagnosticLogger sharedLogger] clearLogs];
+        [weakSelf renderActivePanel];
     };
 
-    [panel renderWithPresenter:self.statusPresenter
-            entitlementService:self.entitlementService
-               launcherVisible:self.settings.launcherVisible];
+    [self renderActivePanel];
     [panel showAnimatedNearPoint:self.launcher.center inContainer:self.overlayRoot];
     [self refreshEntitlement];
 }
@@ -213,20 +230,23 @@
     [panel dismissAnimatedWithCompletion:nil];
 }
 
+- (void)renderActivePanel {
+    if (!self.activePanel) return;
+    [self.activePanel renderWithPresenter:self.statusPresenter
+                       entitlementService:self.entitlementService
+                                 settings:self.settings
+                                   logger:[AdsDiagnosticLogger sharedLogger]
+                                runtimeOk:(self.overlayRoot.superview != nil)];
+}
+
 - (void)refreshEntitlement {
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:@"Refreshing entitlement status"];
     __weak typeof(self) weakSelf = self;
     [self.entitlementService verifyWithCompletion:^(AdsEntitlementState state, NSString *detail) {
-        if (weakSelf.activePanel) {
-            [weakSelf.activePanel renderWithPresenter:weakSelf.statusPresenter
-                                   entitlementService:weakSelf.entitlementService
-                                      launcherVisible:weakSelf.settings.launcherVisible];
-        }
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:detail];
+        [weakSelf renderActivePanel];
     }];
-    if (self.activePanel) {
-        [self.activePanel renderWithPresenter:self.statusPresenter
-                           entitlementService:self.entitlementService
-                              launcherVisible:self.settings.launcherVisible];
-    }
+    [self renderActivePanel];
 }
 
 @end

@@ -10,17 +10,17 @@
 @implementation AdsFloatingLauncher
 
 - (instancetype)initWithFrame:(CGRect)frame {
-    CGRect fixed = CGRectMake(frame.origin.x, frame.origin.y, 48.0, 48.0);
+    CGFloat sizePt = MIN(MAX(CGRectGetWidth(frame) > 0 ? CGRectGetWidth(frame) : 48.0, 44.0), 56.0);
+    CGRect fixed = CGRectMake(frame.origin.x, frame.origin.y, sizePt, sizePt);
     self = [super initWithFrame:fixed];
     if (self) {
         self.backgroundColor = [AdsOverlayTheme launcherBackgroundColor];
-        self.layer.cornerRadius = 24.0;
         self.layer.borderWidth = 1.5;
-        self.layer.borderColor = [UIColor colorWithWhite:0.90 alpha:0.85].CGColor;
-        self.layer.shadowColor = [UIColor blackColor].CGColor;
-        self.layer.shadowOpacity = 0.55f;
-        self.layer.shadowRadius = 8.0;
-        self.layer.shadowOffset = CGSizeMake(0, 3);
+        self.layer.borderColor = [AdsOverlayTheme accentCyanColor].CGColor;
+        self.layer.shadowColor = [AdsOverlayTheme accentCyanColor].CGColor;
+        self.layer.shadowOpacity = 0.35f;
+        self.layer.shadowRadius = 6.0;
+        self.layer.shadowOffset = CGSizeZero;
 
         NSData *pngData = [NSData dataWithBytesNoCopy:(void *)kAdsNinjaLogoPng
                                                length:kAdsNinjaLogoPngLen
@@ -29,19 +29,35 @@
         _logoImageView = [[UIImageView alloc] initWithFrame:CGRectInset(self.bounds, 4.0, 4.0)];
         _logoImageView.image = logo;
         _logoImageView.contentMode = UIViewContentModeScaleAspectFill;
-        _logoImageView.layer.cornerRadius = 20.0;
         _logoImageView.clipsToBounds = YES;
         _logoImageView.userInteractionEnabled = NO;
         [self addSubview:_logoImageView];
+
+        [self applyLauncherSize:sizePt];
     }
     return self;
 }
 
+- (void)applyLauncherSize:(CGFloat)sizePt {
+    CGFloat clamped = MIN(MAX(sizePt, 44.0), 56.0);
+    CGPoint prevCenter = self.center;
+    self.bounds = CGRectMake(0, 0, clamped, clamped);
+    if (!CGPointEqualToPoint(prevCenter, CGPointZero)) {
+        self.center = prevCenter;
+    }
+    self.layer.cornerRadius = clamped * 0.5;
+    self.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:self.bounds].CGPath;
+
+    CGRect inset = CGRectInset(self.bounds, 4.0, 4.0);
+    self.logoImageView.frame = inset;
+    self.logoImageView.layer.cornerRadius = CGRectGetWidth(inset) * 0.5;
+}
+
 - (void)setCompactDimmed:(BOOL)dimmed {
     __weak typeof(self) weakSelf = self;
-    [UIView animateWithDuration:0.20 animations:^{
+    [UIView animateWithDuration:0.20 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
         weakSelf.alpha = dimmed ? 0.72 : 1.0;
-    }];
+    } completion:nil];
 }
 
 @end

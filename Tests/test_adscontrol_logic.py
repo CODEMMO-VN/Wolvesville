@@ -105,6 +105,25 @@ class TestAdsControlLogic(unittest.TestCase):
         tap_triggered = (not is_dragging)
         self.assertTrue(tap_triggered)
 
+    def test_settings_clamping_and_reset(self):
+        clamp_size = lambda s: min(max(s, 44.0), 56.0)
+        clamp_opacity = lambda o: min(max(o, 0.75), 1.0)
+        self.assertEqual(clamp_size(20.0), 44.0)
+        self.assertEqual(clamp_size(90.0), 56.0)
+        self.assertEqual(clamp_opacity(0.20), 0.75)
+        self.assertEqual(clamp_opacity(1.50), 1.0)
+
+    def test_diagnostic_ring_buffer_cap(self):
+        max_entries = 60
+        buf = []
+        for i in range(75):
+            if len(buf) >= max_entries:
+                buf.pop(0)
+            buf.append(f"event-{i}")
+        self.assertEqual(len(buf), 60)
+        self.assertEqual(buf[0], "event-15")
+        self.assertEqual(buf[-1], "event-74")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

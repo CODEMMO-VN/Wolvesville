@@ -3,6 +3,8 @@
 static NSString *const kAdsNormXKey = @"com.heallios.adscontrol.normX";
 static NSString *const kAdsNormYKey = @"com.heallios.adscontrol.normY";
 static NSString *const kAdsLauncherVisibleKey = @"com.heallios.adscontrol.launcherVisible";
+static NSString *const kAdsLauncherSizeKey = @"com.heallios.adscontrol.launcherSize";
+static NSString *const kAdsMenuOpacityKey = @"com.heallios.adscontrol.menuOpacity";
 
 @implementation AdsFloatingPositionStore
 
@@ -12,9 +14,7 @@ static NSString *const kAdsLauncherVisibleKey = @"com.heallios.adscontrol.launch
     id storedY = [defaults objectForKey:kAdsNormYKey];
     CGFloat x = storedX ? [defaults doubleForKey:kAdsNormXKey] : 0.92;
     CGFloat y = storedY ? [defaults doubleForKey:kAdsNormYKey] : 0.28;
-    x = MIN(MAX(x, 0.0), 1.0);
-    y = MIN(MAX(y, 0.0), 1.0);
-    return CGPointMake(x, y);
+    return CGPointMake(MIN(MAX(x, 0.0), 1.0), MIN(MAX(y, 0.0), 1.0));
 }
 
 - (void)saveNormalizedPosition:(CGPoint)normalizedPoint {
@@ -22,6 +22,10 @@ static NSString *const kAdsLauncherVisibleKey = @"com.heallios.adscontrol.launch
     [defaults setDouble:MIN(MAX(normalizedPoint.x, 0.0), 1.0) forKey:kAdsNormXKey];
     [defaults setDouble:MIN(MAX(normalizedPoint.y, 0.0), 1.0) forKey:kAdsNormYKey];
     [defaults synchronize];
+}
+
+- (void)resetPosition {
+    [self saveNormalizedPosition:CGPointMake(0.92, 0.28)];
 }
 
 @end
@@ -35,6 +39,12 @@ static NSString *const kAdsLauncherVisibleKey = @"com.heallios.adscontrol.launch
         if ([defaults objectForKey:kAdsLauncherVisibleKey] == nil) {
             [defaults setBool:YES forKey:kAdsLauncherVisibleKey];
         }
+        if ([defaults objectForKey:kAdsLauncherSizeKey] == nil) {
+            [defaults setDouble:48.0 forKey:kAdsLauncherSizeKey];
+        }
+        if ([defaults objectForKey:kAdsMenuOpacityKey] == nil) {
+            [defaults setDouble:0.94 forKey:kAdsMenuOpacityKey];
+        }
     }
     return self;
 }
@@ -44,8 +54,39 @@ static NSString *const kAdsLauncherVisibleKey = @"com.heallios.adscontrol.launch
 }
 
 - (void)setLauncherVisible:(BOOL)launcherVisible {
-    [[NSUserDefaults standardUserDefaults] setBool:launcherVisible forKey:kAdsLauncherVisibleKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:launcherVisible forKey:kAdsLauncherVisibleKey];
+    [defaults synchronize];
+}
+
+- (CGFloat)launcherSize {
+    CGFloat raw = [[NSUserDefaults standardUserDefaults] doubleForKey:kAdsLauncherSizeKey];
+    return MIN(MAX(raw > 0 ? raw : 48.0, 44.0), 56.0);
+}
+
+- (void)setLauncherSize:(CGFloat)launcherSize {
+    CGFloat clamped = MIN(MAX(launcherSize, 44.0), 56.0);
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setDouble:clamped forKey:kAdsLauncherSizeKey];
+    [defaults synchronize];
+}
+
+- (CGFloat)menuOpacity {
+    CGFloat raw = [[NSUserDefaults standardUserDefaults] doubleForKey:kAdsMenuOpacityKey];
+    return MIN(MAX(raw > 0 ? raw : 0.94, 0.75), 1.0);
+}
+
+- (void)setMenuOpacity:(CGFloat)menuOpacity {
+    CGFloat clamped = MIN(MAX(menuOpacity, 0.75), 1.0);
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setDouble:clamped forKey:kAdsMenuOpacityKey];
+    [defaults synchronize];
+}
+
+- (void)resetDefaults {
+    self.launcherVisible = YES;
+    self.launcherSize = 48.0;
+    self.menuOpacity = 0.94;
 }
 
 @end

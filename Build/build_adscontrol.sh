@@ -22,6 +22,7 @@ echo "[1/4] Compiling AdsControl.dylib (arm64, iPhoneOS SDK: $SDK_PATH)..." | te
   "$SRC_DIR/AdsFloatingLauncher.m" \
   "$SRC_DIR/AdsEntitlementService.m" \
   "$SRC_DIR/AdsStatusPresenter.m" \
+  "$SRC_DIR/AdsDiagnosticLogger.m" \
   "$SRC_DIR/AdsControlPanel.m" \
   "$SRC_DIR/AdsControlLifecycle.m" \
   "$SRC_DIR/AdsControlEntry.mm" \

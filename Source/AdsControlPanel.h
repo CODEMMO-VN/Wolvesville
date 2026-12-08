@@ -2,6 +2,8 @@
 #import "AdsEntitlementService.h"
 
 @class AdsStatusPresenter;
+@class AdsControlSettings;
+@class AdsDiagnosticLogger;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -12,14 +14,20 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onRefreshTapped)(void);
 @property (nonatomic, copy, nullable) void (^onOpenPurchaseTapped)(void);
 @property (nonatomic, copy, nullable) void (^onLauncherToggleChanged)(BOOL visible);
+@property (nonatomic, copy, nullable) void (^onLauncherSizeChanged)(CGFloat sizePt);
+@property (nonatomic, copy, nullable) void (^onMenuOpacityChanged)(CGFloat opacity);
+@property (nonatomic, copy, nullable) void (^onResetSettingsTapped)(void);
+@property (nonatomic, copy, nullable) void (^onClearLogsTapped)(void);
 
-- (instancetype)initWithContainerBounds:(CGRect)bounds;
+- (instancetype)initWithContainerBounds:(CGRect)bounds opacity:(CGFloat)opacity;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
 - (void)dismissAnimatedWithCompletion:(nullable void (^)(void))completion;
 - (void)reclampToSafeArea;
 - (void)renderWithPresenter:(AdsStatusPresenter *)presenter
          entitlementService:(AdsEntitlementService *)entitlement
-            launcherVisible:(BOOL)launcherVisible;
+                   settings:(AdsControlSettings *)settings
+                     logger:(AdsDiagnosticLogger *)logger
+                  runtimeOk:(BOOL)runtimeOk;
 
 @end
 

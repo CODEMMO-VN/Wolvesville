@@ -6,13 +6,18 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (CGPoint)loadNormalizedPosition;
 - (void)saveNormalizedPosition:(CGPoint)normalizedPoint;
+- (void)resetPosition;
 
 @end
 
 @interface AdsControlSettings : NSObject
 
 @property (nonatomic, assign) BOOL launcherVisible;
+@property (nonatomic, assign) CGFloat launcherSize;
+@property (nonatomic, assign) CGFloat menuOpacity;
+
 - (instancetype)init;
+- (void)resetDefaults;
 
 @end
 
