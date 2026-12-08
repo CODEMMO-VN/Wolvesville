@@ -38,6 +38,11 @@
 @property (nonatomic, strong) AdsEntitlementService *entitlementService;
 @property (nonatomic, strong) AdsStatusPresenter *statusPresenter;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
+- (void)ensureOverlayAttached;
+- (void)togglePanel;
+- (void)closePanel;
+- (void)renderActivePanel;
+- (void)refreshEntitlement;
 @end
 
 @implementation AdsControlLifecycle

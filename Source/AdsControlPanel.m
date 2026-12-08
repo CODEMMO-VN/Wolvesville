@@ -39,6 +39,16 @@
 @property (nonatomic, strong) UILabel *copyFeedbackLabel;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
+- (void)buildLayoutWithWidth:(CGFloat)width height:(CGFloat)height;
+- (void)buildDashboardPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
+- (void)buildSettingsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
+- (void)buildAdsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
+- (void)buildLogsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad;
+- (void)showTabIndex:(NSInteger)idx;
+- (UIView *)makeCardWithFrame:(CGRect)frame;
+- (UILabel *)addRow:(NSString *)prefix atY:(CGFloat)y cardW:(CGFloat)cardW inParent:(UIView *)parent;
+- (UIButton *)makeHeaderButtonWithTitle:(NSString *)title frame:(CGRect)frame;
+- (UIButton *)makeActionButton:(NSString *)title accent:(UIColor *)accent frame:(CGRect)frame;
 @end
 
 @implementation AdsControlPanel
