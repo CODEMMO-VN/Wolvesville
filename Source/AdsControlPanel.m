@@ -18,7 +18,7 @@
 
 // Dashboard labels
 @property (nonatomic, strong) UILabel *versionValue;
-@property (nonatomic, strong) UILabel *initValue;
+@property (nonatomic, strong) UILabel *initializationValue;
 @property (nonatomic, strong) UILabel *runtimeValue;
 @property (nonatomic, strong) UILabel *connectionValue;
 @property (nonatomic, strong) UILabel *lastCheckValue;
@@ -38,7 +38,7 @@
 
 // Diagnostics controls
 @property (nonatomic, strong) UITextView *logsTextView;
-@property (nonatomic, strong) UILabel *copyFeedbackLabel;
+@property (nonatomic, strong) UILabel *clipboardFeedbackLabel;
 
 // TEST (Hidden Roles) controls
 @property (nonatomic, strong) UILabel *testSessionLabel;
@@ -155,7 +155,7 @@
 
     CGFloat y = 10.0;
     _versionValue = [self addRow:@"Version:" atY:y cardW:cardW inParent:card]; y += 30.0;
-    _initValue = [self addRow:@"Initialization:" atY:y cardW:cardW inParent:card]; y += 30.0;
+    _initializationValue = [self addRow:@"Initialization:" atY:y cardW:cardW inParent:card]; y += 30.0;
     _runtimeValue = [self addRow:@"Runtime:" atY:y cardW:cardW inParent:card]; y += 30.0;
     _connectionValue = [self addRow:@"Connection:" atY:y cardW:cardW inParent:card]; y += 30.0;
     _lastCheckValue = [self addRow:@"Last Check:" atY:y cardW:cardW inParent:card]; y += 30.0;
@@ -262,11 +262,11 @@
     [clearBtn addTarget:self action:@selector(handleClearLogs) forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:clearBtn];
 
-    _copyFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 194.0, cardW - 20.0, 14.0)];
-    _copyFeedbackLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightMedium];
-    _copyFeedbackLabel.textColor = [AdsOverlayTheme accentCyanColor];
-    _copyFeedbackLabel.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:_copyFeedbackLabel];
+    _clipboardFeedbackLabel = [[UILabel alloc] initWithFrame:CGRectMake(10.0, 194.0, cardW - 20.0, 14.0)];
+    _clipboardFeedbackLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightMedium];
+    _clipboardFeedbackLabel.textColor = [AdsOverlayTheme accentCyanColor];
+    _clipboardFeedbackLabel.textAlignment = NSTextAlignmentCenter;
+    [card addSubview:_clipboardFeedbackLabel];
     [_bodyScrollView addSubview:_logsPage];
 }
 
@@ -431,7 +431,7 @@
          hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                   runtimeOk:(BOOL)runtimeOk {
     self.versionValue.text = @"Version: AdsControl 1.0.0 (ARM64)";
-    self.initValue.text = @"Initialization: Active (UIKit Overlay)";
+    self.initializationValue.text = @"Initialization: Active (UIKit Overlay)";
     self.runtimeValue.text = runtimeOk ? @"Runtime: Attached to KeyWindow" : @"Runtime: Pending Window";
     self.connectionValue.text = [NSString stringWithFormat:@"Connection: %@",
                                  entitlement.lastErrorCode == AdsEntitlementErrorOffline ? @"Offline" : @"Checked / Reachable"];
@@ -614,12 +614,12 @@
     }
 }
 - (void)handleClearLogs {
-    self.copyFeedbackLabel.text = @"Logs cleared";
+    self.clipboardFeedbackLabel.text = @"Logs cleared";
     if (self.onClearLogsTapped) self.onClearLogsTapped();
 }
 - (void)handleCopyLogs {
     [UIPasteboard generalPasteboard].string = self.logsTextView.text ?: @"";
-    self.copyFeedbackLabel.text = @"Copied diagnostics to clipboard";
+    self.clipboardFeedbackLabel.text = @"Copied diagnostics to clipboard";
 }
 - (void)handleToggleChanged:(UISwitch *)sender {
     if (self.onLauncherToggleChanged) self.onLauncherToggleChanged(sender.isOn);
