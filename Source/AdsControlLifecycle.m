@@ -193,10 +193,17 @@
                                     interstitial:@"Managed by DataAdmin"
                                         rewarded:@"Opt-in only"];
         [weakSelf.activePanel renderWithPresenter:weakSelf.statusPresenter
-                               entitlementService:weakSelf.entitlementService];
+                               entitlementService:weakSelf.entitlementService
+                                  launcherVisible:weakSelf.settings.launcherVisible];
+    };
+    panel.onLauncherToggleChanged = ^(BOOL visible) {
+        weakSelf.settings.launcherVisible = visible;
+        weakSelf.launcher.hidden = !visible;
     };
 
-    [panel renderWithPresenter:self.statusPresenter entitlementService:self.entitlementService];
+    [panel renderWithPresenter:self.statusPresenter
+            entitlementService:self.entitlementService
+               launcherVisible:self.settings.launcherVisible];
     [panel showAnimatedNearPoint:self.launcher.center inContainer:self.overlayRoot];
     [self refreshEntitlement];
 }
@@ -213,12 +220,14 @@
     [self.entitlementService verifyWithCompletion:^(AdsEntitlementState state, NSString *detail) {
         if (weakSelf.activePanel) {
             [weakSelf.activePanel renderWithPresenter:weakSelf.statusPresenter
-                                   entitlementService:weakSelf.entitlementService];
+                                   entitlementService:weakSelf.entitlementService
+                                      launcherVisible:weakSelf.settings.launcherVisible];
         }
     }];
     if (self.activePanel) {
         [self.activePanel renderWithPresenter:self.statusPresenter
-                           entitlementService:self.entitlementService];
+                           entitlementService:self.entitlementService
+                              launcherVisible:self.settings.launcherVisible];
     }
 }
 

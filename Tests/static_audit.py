@@ -34,8 +34,8 @@ def audit_all():
         if txt.count("{") != txt.count("}"):
             errors.append(f"{fn}: unbalanced braces ({{={txt.count('{')}, }}={txt.count('}')})")
 
-        # 4. Header nullability macros
-        if fn.endswith(".h"):
+        # 4. Header nullability macros (skip raw C data headers)
+        if fn.endswith(".h") and fn != "AdsLogoData.h":
             checks += 1
             if "NS_ASSUME_NONNULL_BEGIN" not in txt or "NS_ASSUME_NONNULL_END" not in txt:
                 errors.append(f"{fn}: missing NS_ASSUME_NONNULL_BEGIN/END")

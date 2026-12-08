@@ -3,43 +3,43 @@
 @implementation AdsOverlayTheme
 
 + (UIColor *)panelBackgroundColor {
-    return [UIColor colorWithRed:0.051 green:0.067 blue:0.098 alpha:0.92]; // #0D1119
+    return [UIColor colorWithRed:0.043 green:0.043 blue:0.051 alpha:0.95]; // #0B0B0D
 }
 
 + (UIColor *)cardBackgroundColor {
-    return [UIColor colorWithRed:0.086 green:0.114 blue:0.165 alpha:0.88]; // #161D2A
+    return [UIColor colorWithRed:0.078 green:0.078 blue:0.090 alpha:1.0]; // #141417
 }
 
 + (UIColor *)launcherBackgroundColor {
-    return [UIColor colorWithRed:0.059 green:0.078 blue:0.118 alpha:0.94];
+    return [UIColor colorWithRed:0.060 green:0.060 blue:0.070 alpha:0.96]; // #0F0F12
 }
 
 + (UIColor *)accentCyanColor {
-    return [UIColor colorWithRed:0.0 green:0.898 blue:1.0 alpha:1.0]; // #00E5FF
+    return [UIColor colorWithWhite:0.94 alpha:1.0]; // Monochrome White/Silver accent
 }
 
 + (UIColor *)accentGoldColor {
-    return [UIColor colorWithRed:0.961 green:0.769 blue:0.318 alpha:1.0]; // #F5C451
+    return [UIColor colorWithWhite:0.78 alpha:1.0]; // Monochrome Muted Silver
 }
 
 + (UIColor *)statusActiveColor {
-    return [UIColor colorWithRed:0.180 green:0.835 blue:0.451 alpha:1.0];
+    return [UIColor colorWithWhite:1.0 alpha:1.0]; // Pure White
 }
 
 + (UIColor *)statusInactiveColor {
-    return [UIColor colorWithRed:0.961 green:0.769 blue:0.318 alpha:1.0];
+    return [UIColor colorWithWhite:0.55 alpha:1.0]; // Mid Gray
 }
 
 + (UIColor *)statusUnavailableColor {
-    return [UIColor colorWithRed:0.922 green:0.341 blue:0.341 alpha:1.0];
+    return [UIColor colorWithWhite:0.38 alpha:1.0]; // Dark Gray
 }
 
 + (UIColor *)textPrimaryColor {
-    return [UIColor colorWithRed:0.945 green:0.961 blue:0.980 alpha:1.0];
+    return [UIColor colorWithWhite:0.98 alpha:1.0]; // #FAFAFA
 }
 
 + (UIColor *)textSecondaryColor {
-    return [UIColor colorWithRed:0.620 green:0.682 blue:0.773 alpha:1.0];
+    return [UIColor colorWithWhite:0.58 alpha:1.0]; // #949494
 }
 
 @end
