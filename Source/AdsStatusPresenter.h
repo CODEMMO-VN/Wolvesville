@@ -13,6 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)updateAdStatus:(NSString *)current
           interstitial:(NSString *)interstitial
               rewarded:(NSString *)rewarded;
+- (void)refreshTimestamp;
 - (NSString *)labelForEntitlementState:(AdsEntitlementState)state;
 
 @end
