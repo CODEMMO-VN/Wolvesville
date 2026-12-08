@@ -6,6 +6,40 @@ on:
     branches: [ main, master ]
 
 jobs:
+  build-ios-ubuntu-theos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Theos and iOS toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot dpkg-dev curl git unzip python3
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+
+      - name: Build AdsControl.dylib and AdsControl.deb via Theos
+        run: |
+          export THEOS=~/theos
+          mkdir -p Logs Reports Build/deb_stage/DEBIAN Build/deb_stage/Library/MobileSubstrate/DynamicLibraries
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee Logs/build_ubuntu_theos.log
+          cp .theos/obj/arm64/AdsControl.dylib ./AdsControl.dylib || cp .theos/obj/AdsControl.dylib ./AdsControl.dylib
+          cp packages/*.deb ./AdsControl.deb || true
+          file ./AdsControl.dylib
+          sha256sum ./AdsControl.dylib > Reports/SHA256SUMS_CI.txt
+          [ -f ./AdsControl.deb ] && sha256sum ./AdsControl.deb >> Reports/SHA256SUMS_CI.txt || true
+          cat Reports/SHA256SUMS_CI.txt
+
+      - name: Upload AdsControl Artifacts (Ubuntu Theos)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdsControl-iOS-ARM64-Theos
+          path: |
+            AdsControl.dylib
+            AdsControl.deb
+            Reports/SHA256SUMS_CI.txt
+            Logs/build_ubuntu_theos.log
+
   build-ios-dylib:
     runs-on: macos-latest
     steps:
@@ -21,7 +55,7 @@ jobs:
       - name: Build AdsControl.dylib and AdsControl.deb
         run: bash Build/ios_build.sh
 
-      - name: Upload AdsControl Artifacts
+      - name: Upload AdsControl Artifacts (macOS)
         uses: actions/upload-artifact@v4
         with:
           name: AdsControl-iOS-ARM64
