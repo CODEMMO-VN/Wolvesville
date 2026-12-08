@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-ios-ubuntu-theos:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,13 +19,13 @@ jobs:
           mkdir -p Logs Reports
           {
             sudo apt-get update
-            sudo apt-get install -y build-essential fakeroot dpkg-dev curl git unzip xz-utils zstd perl rsync libxml2
-            sudo apt-get install -y libtinfo5 || sudo apt-get install -y libtinfo6 || true
+            sudo apt-get install -y build-essential fakeroot dpkg-dev curl git unzip xz-utils zstd perl rsync libxml2 libtinfo5
             git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
             export THEOS="$HOME/theos"
             "$THEOS/bin/install-sdk" latest
             mkdir -p "$THEOS/toolchain"
             curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz" | tar -xJf - -C "$THEOS/toolchain/"
+            "$THEOS/toolchain/linux/iphone/bin/clang++" --version
           } 2>&1 | tee Logs/install_theos.log
 
       - name: Build AdsControl.dylib and AdsControl.deb via Theos
