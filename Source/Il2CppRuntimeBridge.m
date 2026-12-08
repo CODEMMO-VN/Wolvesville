@@ -34,6 +34,7 @@ typedef void *(*fn_il2cpp_object_unbox)(Il2CppObject *obj);
 typedef const uint16_t *(*fn_il2cpp_string_chars)(Il2CppString *str);
 typedef int32_t (*fn_il2cpp_string_length)(Il2CppString *str);
 typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
+typedef uint32_t (*fn_il2cpp_array_object_header_size)(void);
 typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
 
 @interface Il2CppRuntimeBridge ()
@@ -53,6 +54,7 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
 @property (nonatomic, assign) fn_il2cpp_string_chars p_string_chars;
 @property (nonatomic, assign) fn_il2cpp_string_length p_string_length;
 @property (nonatomic, assign) fn_il2cpp_array_length p_array_length;
+@property (nonatomic, assign) fn_il2cpp_array_object_header_size p_array_object_header_size;
 @property (nonatomic, assign) fn_il2cpp_object_get_class p_object_get_class;
 @end
 
@@ -98,6 +100,7 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
     self.p_string_chars = (fn_il2cpp_string_chars)dlsym(handle, "il2cpp_string_chars");
     self.p_string_length = (fn_il2cpp_string_length)dlsym(handle, "il2cpp_string_length");
     self.p_array_length = (fn_il2cpp_array_length)dlsym(handle, "il2cpp_array_length");
+    self.p_array_object_header_size = (fn_il2cpp_array_object_header_size)dlsym(handle, "il2cpp_array_object_header_size");
     self.p_object_get_class = (fn_il2cpp_object_get_class)dlsym(handle, "il2cpp_object_get_class");
 
     self.available = (self.p_domain_get &&
@@ -341,8 +344,8 @@ typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
             return;
         }
 
-        // Il2CppArray elements start after header (32 bytes on 64-bit)
-        Il2CppObject **elements = (Il2CppObject **)((uintptr_t)itemsArray + 32);
+        uint32_t arrHdrSize = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32U;
+        Il2CppObject **elements = (Il2CppObject **)((uintptr_t)itemsArray + arrHdrSize);
 
         Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
         NSMutableArray<HiddenRolePlayerRecord *> *parsed = [NSMutableArray arrayWithCapacity:safeCount];
