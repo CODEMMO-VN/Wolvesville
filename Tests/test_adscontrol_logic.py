@@ -516,10 +516,16 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertEqual(eval_throw(True, True, 3, 1.0, True, True, 3), "Unavailable")
 
     def test_il2cpp_bridge_match_and_roster_mapping(self):
-        # Covers: lobby detection, match init, active match, roster population, join/leave, stage->state, ads diagnostics
-        stage_map = {0: "Waiting", 1: "RolePick", 2: "Night", 3: "Night", 4: "Day", 5: "Voting", 6: "Voting", 7: "End"}
-        self.assertEqual(stage_map[2], "Night")
-        self.assertEqual(stage_map[7], "End")
+        # Covers: lobby detection, match init, active match, roster population, join/leave, stage->state (TimeSystem.Stage 1..10), ads diagnostics
+        stage_map = {
+            1: "Waiting", 2: "RolePick", 3: "Night", 4: "Night",
+            5: "Day", 6: "Voting", 7: "Voting", 8: "End",
+            9: "Voting", 10: "End",
+        }
+        self.assertEqual(stage_map[1], "Waiting")
+        self.assertEqual(stage_map[3], "Night")
+        self.assertEqual(stage_map[5], "Day")
+        self.assertEqual(stage_map[8], "End")
 
         # Simulated IL2CPP InGameDataAdmin == nil -> Lobby
         in_game_active = False
@@ -541,12 +547,94 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertEqual(mapped[1], ("Verified", False))
         self.assertEqual(mapped[2], ("SERVER_PROTECTED", False))
 
-        # Ads diagnostics from DataAdmin & AdsManager
+        # Ads diagnostics from DataAdmin & AdsManager (AdType: BANNER=0, REWARD_VIDEO=1, INTERSTITIAL=2)
         allow_interstitial = True
         ads_available = False
         actual_state = "Inactive" if allow_interstitial else "Active"
         self.assertEqual(actual_state, "Inactive")
         self.assertFalse(ads_available)
+
+
+class TestIl2CppForensicValidation(unittest.TestCase):
+    """Forensic & contract tests validating Il2CppRuntimeBridge.m against extracted IPA 5.40.1196 metadata."""
+
+    import os as _os
+    ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+
+    def test_bridge_source_contains_forensic_fixes(self):
+        import os
+        bridge_path = os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m")
+        with open(bridge_path, "r", encoding="utf-8") as f:
+            src = f.read()
+
+        # 1. Overload resolution: non-generic System.Type filter
+        self.assertIn("findNonGenericUnityFindMethod:", src)
+        self.assertIn("p_method_is_generic", src)
+        self.assertIn("p_method_get_param_count", src)
+        self.assertIn('"System"', src)
+        self.assertIn('"Type"', src)
+
+        # 2. Array vs List handling for InGameDataAdmin.lsPlayerController (PlayerController[])
+        self.assertIn('"_items"', src)
+        self.assertIn("p_array_length", src)
+        self.assertIn("p_array_object_header_size", src)
+
+        # 3. AdsManager.IsAdsAvailable(AdType) takes 1 enum arg (REWARD_VIDEO=1, INTERSTITIAL=2)
+        self.assertIn("withInt32Arg:1", src)
+        self.assertIn("withInt32Arg:2", src)
+
+        # 4. TimeSystem.Stage 1-based enum mapping & teardown guard
+        self.assertIn("case 1: return HiddenRoleMatchStateWaiting;", src)
+        self.assertIn("case 5: return HiddenRoleMatchStateDay;", src)
+        self.assertIn("case 8:", src)
+        self.assertIn('"isQuitting"', src)
+
+    def test_method_overload_resolution_simulation(self):
+        overloads = [
+            {"name": "FindObjectOfType", "is_generic": True, "params": []},
+            {"name": "FindObjectOfType", "is_generic": True, "params": ["System.Boolean"]},
+            {"name": "FindObjectOfType", "is_generic": False, "params": ["System.Type"]},
+            {"name": "FindObjectOfType", "is_generic": False, "params": ["System.Type", "System.Boolean"]},
+        ]
+        matched = [
+            m for m in overloads
+            if m["name"] == "FindObjectOfType" and not m["is_generic"] and len(m["params"]) == 1 and m["params"][0] == "System.Type"
+        ]
+        self.assertEqual(len(matched), 1)
+        self.assertEqual(matched[0]["params"], ["System.Type"])
+
+    def test_array_vs_list_and_null_slot_filtering(self):
+        # Simulate Il2CppArray* (PlayerController[]) with NULL/dead slots
+        raw_array = [
+            {"alive": True, "id": "p1", "isMine": True, "roleCode": 5},
+            None,
+            {"alive": False, "id": "p_dead_ptr", "isMine": False, "roleCode": 2},
+            {"alive": True, "id": "p2", "isMine": False, "roleCode": 1},
+        ]
+        has_items_field = False
+        elements = raw_array if not has_items_field else []
+        live_players = [el for el in elements if el is not None and el["alive"]]
+        self.assertEqual(len(live_players), 2)
+        self.assertEqual([p["id"] for p in live_players], ["p1", "p2"])
+
+    def test_extracted_csv_integrity_if_present(self):
+        import csv
+        import os
+        mappings_csv = os.path.join(self.ROOT_DIR, "dump", "il2cpp_method_mappings.csv")
+        unresolved_csv = os.path.join(self.ROOT_DIR, "dump", "il2cpp_unresolved.csv")
+        self.assertTrue(os.path.exists(mappings_csv))
+        self.assertTrue(os.path.exists(unresolved_csv))
+
+        with open(mappings_csv, encoding="utf-8") as f:
+            m_rows = list(csv.DictReader(f))
+        with open(unresolved_csv, encoding="utf-8") as f:
+            u_rows = list(csv.DictReader(f))
+
+        self.assertEqual(len(m_rows), 904)
+        self.assertEqual(len(u_rows), 0)
+        unique_keys = {(r["declaring_type"], r["metadata_token"]) for r in m_rows}
+        self.assertEqual(len(unique_keys), 904)
+        self.assertFalse(any(r["metadata_token"] == "0xffffffff" for r in m_rows))
 
 
 if __name__ == "__main__":

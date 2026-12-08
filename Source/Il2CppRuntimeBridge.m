@@ -334,11 +334,23 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
         }
         snap.il2cppLoaded = YES;
 
-        // RealTimeManagerPortal is a MonoBehaviour (parentIdx=44655) holding _inGameDataAdmin (non-MonoBehaviour!)
+        // RealTimeManagerPortal (MonoBehaviour) holds _inGameDataAdmin (SingletonMono<InGameDataAdmin> -> MonoBehaviour)
         Il2CppClass *portalClass = [strongSelf findClassNamespace:"" name:"RealTimeManagerPortal"];
         Il2CppObject *portalObj = [strongSelf findActiveUnityObjectOfClass:portalClass];
         Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
         Il2CppObject *inGameObj = [strongSelf readObjectField:"_inGameDataAdmin" onObject:portalObj ofClass:portalClass];
+        if (!inGameObj && inGameClass) {
+            inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        }
+        if (inGameObj && ![strongSelf isUnityObjectAlive:inGameObj]) {
+            inGameObj = NULL;
+        }
+        if (inGameObj && [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            snap.inMatch = NO;
+            snap.matchState = HiddenRoleMatchStateLobby;
+            snap.diagnosticDetail = @"IL2CPP active: InGameDataAdmin.isQuitting == YES (Match teardown)";
+            return;
+        }
 
         Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
         Il2CppArray *fallbackPCs = NULL;
