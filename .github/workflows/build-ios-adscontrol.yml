@@ -1,0 +1,32 @@
+name: Build AdsControl iOS (ARM64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ios-dylib:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dpkg for .deb packaging
+        run: brew install dpkg
+
+      - name: Verify iOS Xcode environment
+        run: bash Build/verify_ios_environment.sh
+
+      - name: Build AdsControl.dylib and AdsControl.deb
+        run: bash Build/ios_build.sh
+
+      - name: Upload AdsControl Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AdsControl-iOS-ARM64
+          path: |
+            AdsControl.dylib
+            AdsControl.deb
+            Reports/SHA256SUMS.txt
+            Logs/build_macos.log

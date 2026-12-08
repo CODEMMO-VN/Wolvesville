@@ -1,0 +1,8 @@
+Package: com.heallios.adscontrol
+Name: AdsControl Floating Overlay
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: Floating Ads Control overlay for Lang Soi (UI status & official Remove Ads launcher, no gameplay/ad hooks).
+Maintainer: SOLSTICE-H
+Author: SOLSTICE-H
+Section: Tweaks

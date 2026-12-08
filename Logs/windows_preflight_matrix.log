@@ -1,0 +1,10 @@
+﻿| Tool | Required | Found | Version | Status |
+|---|---|---|---|---|
+| PowerShell | Yes (Windows) | Yes | 5.1.26100.9818 | PASS |
+| Python | Yes (Tests/Audit) | Yes | Python 3.13.5 | PASS |
+| Git | Optional | Yes | git version 2.54.0.windows.1 | PASS |
+| .NET SDK | Optional (C#) | Yes | The command could not be loaded, possibly because: | PASS |
+| Unity Editor | Optional (C# only) | No | N/A | MISSING (Optional) |
+| clang | Yes (iOS dylib) | No | N/A | BLOCKED |
+| CMake | Optional | No | N/A | MISSING (Optional) |
+| Ninja | Optional | Yes | 1.13.0.git.kitware.jobserver-pipe-1 | PASS |

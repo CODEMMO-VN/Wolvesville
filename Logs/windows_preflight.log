@@ -1,0 +1,14 @@
+﻿=== SOLSTICE-H WINDOWS PREFLIGHT ===
+Timestamp: 2026-12-08T20:50:55.4161160+07:00
+OS: Microsoft Windows NT 10.0.26300.0
+MISSING clang
+MISSING clang++
+MISSING ld64
+MISSING lld-link
+MISSING xcodebuild
+MISSING codesign
+MISSING ldid
+MISSING zsign
+MISSING dpkg-deb
+FOUND git : C:\Program Files\Git\cmd\git.exe
+FOUND python : C:\Program Files\Python313\python.exe
