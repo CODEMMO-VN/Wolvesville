@@ -25,6 +25,11 @@
         return record;
     }
 
+    if (record.verificationStatus == HiddenRoleStatusServerProtected) {
+        record.roleDisplayName = @"Unknown";
+        return record;
+    }
+
     if (record.roleId.length == 0 || [record.roleDisplayName isEqualToString:@"Unknown"]) {
         // Never promote UNKNOWN to VERIFIED by inference.
         record.verificationStatus = HiddenRoleStatusUnknown;

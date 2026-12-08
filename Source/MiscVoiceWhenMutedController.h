@@ -10,6 +10,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, readonly) NSString *detail;
 
 - (void)applyEnabled:(BOOL)enabled;
+- (MiscFeatureStatus)evaluateMuteScenarioWithLocalMicOff:(BOOL)localMicOff
+                                               peerMuted:(BOOL)peerMuted
+                                         moderationMuted:(BOOL)moderationMuted
+                                        connectionOnline:(BOOL)online;
 
 @end
 

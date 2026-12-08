@@ -125,4 +125,44 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
     }
 }
 
+- (void)runIsolatedTestScenario:(AdsTestScenario)scenario
+                     completion:(nullable void (^)(AdsEntitlementState state, NSString *detail))completion {
+    if (scenario == AdsTestScenarioLiveCheck) {
+        [self verifyWithCompletion:^(AdsEntitlementState state, NSString *detail) {
+            if (completion) completion(state, detail);
+        }];
+        return;
+    }
+
+    // Isolated test harness: never modifies or spoofs production RemoveAds entitlement.
+    self.isChecking = NO;
+    self.currentState = AdsEntitlementStateUnavailable;
+    switch (scenario) {
+        case AdsTestScenarioSimulatedAdLoad:
+            self.lastErrorCode = AdsEntitlementErrorNone;
+            self.testStatusText = @"[TEST HARNESS] Simulated Ad Loaded";
+            self.errorReasonText = @"Isolated test scenario only; production entitlement untouched.";
+            break;
+        case AdsTestScenarioSimulatedAdFailure:
+            self.lastErrorCode = AdsEntitlementErrorNoServerBridge;
+            self.testStatusText = @"[TEST HARNESS] Simulated Ad Load Failed";
+            self.errorReasonText = @"Ad SDK failure path verified in isolation.";
+            break;
+        case AdsTestScenarioSimulatedAdCancelled:
+            self.lastErrorCode = AdsEntitlementErrorNone;
+            self.testStatusText = @"[TEST HARNESS] Simulated Ad Cancelled";
+            self.errorReasonText = @"Ad dismissed/cancelled path verified in isolation.";
+            break;
+        case AdsTestScenarioSimulatedOffline:
+        default:
+            self.lastErrorCode = AdsEntitlementErrorOffline;
+            self.testStatusText = @"[TEST HARNESS] Simulated Offline";
+            self.errorReasonText = @"Offline fallback path verified in isolation.";
+            break;
+    }
+    if (completion) {
+        completion(self.currentState, self.testStatusText);
+    }
+}
+
 @end

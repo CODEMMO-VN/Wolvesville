@@ -32,4 +32,27 @@
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"MISC" message:@"Voice Chat Khi Chet = ON -> Unavailable (No staging voice bridge)"];
 }
 
+- (MiscFeatureStatus)evaluateTestScenarioWithPlayerDead:(BOOL)isDead
+                                            hasSfuToken:(BOOL)hasSfuToken
+                                            roomChannel:(NSString *)roomChannel {
+    if (!self.enabled) {
+        self.status = MiscFeatureStatusDisabled;
+        self.detail = @"Disabled";
+        return self.status;
+    }
+    if (!isDead) {
+        self.status = MiscFeatureStatusEnabled;
+        self.detail = [NSString stringWithFormat:@"Living channel active (%@)", roomChannel ?: @"Public"];
+        return self.status;
+    }
+    if (!hasSfuToken) {
+        self.status = MiscFeatureStatusUnavailable;
+        self.detail = @"Unavailable (Server SFU token required for UpdateHellChannelPatch)";
+        return self.status;
+    }
+    self.status = MiscFeatureStatusEnabled;
+    self.detail = [NSString stringWithFormat:@"Dead channel authorized (%@)", roomChannel ?: @"HellChannel"];
+    return self.status;
+}
+
 @end

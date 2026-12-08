@@ -17,6 +17,14 @@ typedef NS_ENUM(NSInteger, AdsEntitlementErrorCode) {
     AdsEntitlementErrorNoServerBridge
 };
 
+typedef NS_ENUM(NSInteger, AdsTestScenario) {
+    AdsTestScenarioLiveCheck = 0,
+    AdsTestScenarioSimulatedAdLoad,
+    AdsTestScenarioSimulatedAdFailure,
+    AdsTestScenarioSimulatedAdCancelled,
+    AdsTestScenarioSimulatedOffline
+};
+
 @interface AdsEntitlementService : NSObject
 
 @property (nonatomic, assign) BOOL adsControlEnabled;
@@ -28,6 +36,8 @@ typedef NS_ENUM(NSInteger, AdsEntitlementErrorCode) {
 @property (nonatomic, copy, readonly) NSString *errorReasonText;
 
 - (void)verifyWithCompletion:(void (^)(AdsEntitlementState state, NSString *detail))completion;
+- (void)runIsolatedTestScenario:(AdsTestScenario)scenario
+                     completion:(nullable void (^)(AdsEntitlementState state, NSString *detail))completion;
 
 @end
 

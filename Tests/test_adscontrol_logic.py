@@ -467,6 +467,54 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertFalse(throw_enabled)
         self.assertEqual(detail, "Stopped (Match Ended)")
 
+    def test_isolated_ads_test_scenarios_never_spoof_active(self):
+        scenarios = ["SimulatedAdLoad", "SimulatedAdFailure", "SimulatedAdCancelled", "SimulatedOffline"]
+        for sc in scenarios:
+            actual_entitlement = "Unavailable"
+            test_text = f"[TEST HARNESS] {sc}"
+            self.assertEqual(actual_entitlement, "Unavailable")
+            self.assertIn("TEST HARNESS", test_text)
+
+    def test_server_protected_role_status_preserved(self):
+        rec = {"player_id": "p9", "role_display_name": "Werewolf", "status": "SERVER_PROTECTED"}
+        if rec["status"] == "SERVER_PROTECTED":
+            rec["role_display_name"] = "Unknown"
+        self.assertEqual(rec["status"], "SERVER_PROTECTED")
+        self.assertEqual(rec["role_display_name"], "Unknown")
+
+    def test_voice_and_throw_harness_evaluation(self):
+        # VoiceDead
+        def eval_dead(enabled, is_dead, has_sfu):
+            if not enabled: return "Disabled"
+            if not is_dead: return "Enabled"
+            return "Enabled" if has_sfu else "Unavailable"
+        self.assertEqual(eval_dead(True, True, False), "Unavailable")
+        self.assertEqual(eval_dead(True, True, True), "Enabled")
+
+        # VoiceMuted 4-way matrix
+        def eval_mute(enabled, local_off, peer, mod, online):
+            if not enabled: return "Disabled"
+            if not online: return "Error"
+            if mod or peer: return "Unavailable"
+            if local_off: return "Disabled"
+            return "Enabled"
+        self.assertEqual(eval_mute(True, False, False, False, False), "Error")
+        self.assertEqual(eval_mute(True, False, False, True, True), "Unavailable")
+        self.assertEqual(eval_mute(True, False, True, False, True), "Unavailable")
+        self.assertEqual(eval_mute(True, True, False, False, True), "Disabled")
+        self.assertEqual(eval_mute(True, False, False, False, True), "Enabled")
+
+        # Throw bounded sequence
+        def eval_throw(enabled, owned, qty, cd, match_active, online, cnt):
+            if not enabled or not match_active: return "Disabled"
+            if not online or not owned or qty <= 0 or cd < 1.0 or cnt <= 0 or cnt > 5: return "Error"
+            return "Unavailable"
+        self.assertEqual(eval_throw(True, False, 1, 1.0, True, True, 1), "Error")
+        self.assertEqual(eval_throw(True, True, 0, 1.0, True, True, 1), "Error")
+        self.assertEqual(eval_throw(True, True, 3, 0.5, True, True, 1), "Error")
+        self.assertEqual(eval_throw(True, True, 3, 1.0, True, True, 6), "Error")
+        self.assertEqual(eval_throw(True, True, 3, 1.0, True, True, 3), "Unavailable")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

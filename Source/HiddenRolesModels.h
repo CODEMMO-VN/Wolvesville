@@ -7,7 +7,8 @@ typedef NS_ENUM(NSInteger, HiddenRoleVerificationStatus) {
     HiddenRoleStatusPending,
     HiddenRoleStatusVerified,
     HiddenRoleStatusStale,
-    HiddenRoleStatusError
+    HiddenRoleStatusError,
+    HiddenRoleStatusServerProtected
 };
 
 typedef NS_ENUM(NSInteger, HiddenRoleMatchState) {

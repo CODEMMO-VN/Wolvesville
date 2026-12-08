@@ -10,6 +10,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, readonly) NSString *detail;
 
 - (void)applyEnabled:(BOOL)enabled;
+- (MiscFeatureStatus)evaluateTestScenarioWithPlayerDead:(BOOL)isDead
+                                            hasSfuToken:(BOOL)hasSfuToken
+                                            roomChannel:(NSString *)roomChannel;
 
 @end
 

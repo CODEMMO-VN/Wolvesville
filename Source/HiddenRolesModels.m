@@ -27,6 +27,7 @@
         case HiddenRoleStatusPending: return @"PENDING";
         case HiddenRoleStatusStale: return @"STALE";
         case HiddenRoleStatusError: return @"ERROR";
+        case HiddenRoleStatusServerProtected: return @"SERVER_PROTECTED";
         case HiddenRoleStatusUnknown:
         default: return @"UNKNOWN";
     }

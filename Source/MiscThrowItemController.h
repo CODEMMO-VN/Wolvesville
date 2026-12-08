@@ -11,6 +11,13 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)applyEnabled:(BOOL)enabled targetSeatIdx:(NSInteger)seatIdxTo;
 - (void)stopForReason:(NSString *)reason;
+- (MiscFeatureStatus)evaluateThrowSequenceWithOwned:(BOOL)owned
+                                           quantity:(NSInteger)quantity
+                                    cooldownSeconds:(NSTimeInterval)cooldown
+                                      targetSeatIdx:(NSInteger)seatIdxTo
+                                        matchActive:(BOOL)matchActive
+                                      networkOnline:(BOOL)online
+                                     requestedCount:(NSInteger)count;
 
 @end
 

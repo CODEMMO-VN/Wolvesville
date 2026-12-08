@@ -32,4 +32,38 @@
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"MISC" message:@"Voice Chat Khi Bi Cam = ON -> Unavailable (Moderation/SFU protected)"];
 }
 
+- (MiscFeatureStatus)evaluateMuteScenarioWithLocalMicOff:(BOOL)localMicOff
+                                               peerMuted:(BOOL)peerMuted
+                                         moderationMuted:(BOOL)moderationMuted
+                                        connectionOnline:(BOOL)online {
+    if (!self.enabled) {
+        self.status = MiscFeatureStatusDisabled;
+        self.detail = @"Disabled";
+        return self.status;
+    }
+    if (!online) {
+        self.status = MiscFeatureStatusError;
+        self.detail = @"Error (Voice server unreachable)";
+        return self.status;
+    }
+    if (moderationMuted) {
+        self.status = MiscFeatureStatusUnavailable;
+        self.detail = @"Unavailable (Moderation mute enforced by server)";
+        return self.status;
+    }
+    if (peerMuted) {
+        self.status = MiscFeatureStatusUnavailable;
+        self.detail = @"Unavailable (Peer SFU mute enforced)";
+        return self.status;
+    }
+    if (localMicOff) {
+        self.status = MiscFeatureStatusDisabled;
+        self.detail = @"Disabled (Local mic muted by user)";
+        return self.status;
+    }
+    self.status = MiscFeatureStatusEnabled;
+    self.detail = @"Enabled (Voice uplink permitted)";
+    return self.status;
+}
+
 @end
