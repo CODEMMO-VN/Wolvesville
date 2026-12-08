@@ -12,16 +12,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Theos and iOS toolchain
+      - name: Install Theos, Linux iOS Toolchain, and SDK
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot dpkg-dev curl git unzip python3
-          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          sudo apt-get install -y build-essential fakeroot dpkg-dev curl git unzip xz-utils zstd perl rsync libxml2
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          export THEOS="$HOME/theos"
+          "$THEOS/bin/install-sdk" latest
+          "$THEOS/bin/install-toolchain" linux
 
       - name: Build AdsControl.dylib and AdsControl.deb via Theos
         run: |
-          export THEOS=~/theos
-          mkdir -p Logs Reports Build/deb_stage/DEBIAN Build/deb_stage/Library/MobileSubstrate/DynamicLibraries
+          export THEOS="$HOME/theos"
+          mkdir -p Logs Reports
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless 2>&1 | tee Logs/build_ubuntu_theos.log
           cp .theos/obj/arm64/AdsControl.dylib ./AdsControl.dylib || cp .theos/obj/AdsControl.dylib ./AdsControl.dylib
           cp packages/*.deb ./AdsControl.deb || true
@@ -39,28 +42,3 @@ jobs:
             AdsControl.deb
             Reports/SHA256SUMS_CI.txt
             Logs/build_ubuntu_theos.log
-
-  build-ios-dylib:
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install dpkg for .deb packaging
-        run: brew install dpkg
-
-      - name: Verify iOS Xcode environment
-        run: bash Build/verify_ios_environment.sh
-
-      - name: Build AdsControl.dylib and AdsControl.deb
-        run: bash Build/ios_build.sh
-
-      - name: Upload AdsControl Artifacts (macOS)
-        uses: actions/upload-artifact@v4
-        with:
-          name: AdsControl-iOS-ARM64
-          path: |
-            AdsControl.dylib
-            AdsControl.deb
-            Reports/SHA256SUMS.txt
-            Logs/build_macos.log
