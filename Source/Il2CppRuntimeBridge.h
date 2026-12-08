@@ -9,6 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString *matchId;
 @property (nonatomic, assign) HiddenRoleMatchState matchState;
 @property (nonatomic, copy) NSArray<HiddenRolePlayerRecord *> *players;
+@property (nonatomic, assign) BOOL localPlayerDead;
+@property (nonatomic, assign) BOOL localPlayerSilencerMuted;
+@property (nonatomic, assign) NSInteger voiceChannelJoined;
 @property (nonatomic, copy) NSString *diagnosticDetail;
 @end
 

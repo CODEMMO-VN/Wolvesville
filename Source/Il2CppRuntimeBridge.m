@@ -34,6 +34,7 @@ typedef void *(*fn_il2cpp_object_unbox)(Il2CppObject *obj);
 typedef const uint16_t *(*fn_il2cpp_string_chars)(Il2CppString *str);
 typedef int32_t (*fn_il2cpp_string_length)(Il2CppString *str);
 typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
+typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
 
 @interface Il2CppRuntimeBridge ()
 @property (nonatomic, assign) BOOL resolved;
@@ -52,6 +53,7 @@ typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
 @property (nonatomic, assign) fn_il2cpp_string_chars p_string_chars;
 @property (nonatomic, assign) fn_il2cpp_string_length p_string_length;
 @property (nonatomic, assign) fn_il2cpp_array_length p_array_length;
+@property (nonatomic, assign) fn_il2cpp_object_get_class p_object_get_class;
 @end
 
 @implementation Il2CppRuntimeBridge
@@ -96,6 +98,7 @@ typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
     self.p_string_chars = (fn_il2cpp_string_chars)dlsym(handle, "il2cpp_string_chars");
     self.p_string_length = (fn_il2cpp_string_length)dlsym(handle, "il2cpp_string_length");
     self.p_array_length = (fn_il2cpp_array_length)dlsym(handle, "il2cpp_array_length");
+    self.p_object_get_class = (fn_il2cpp_object_get_class)dlsym(handle, "il2cpp_object_get_class");
 
     self.available = (self.p_domain_get &&
                       self.p_domain_get_assemblies &&
@@ -110,7 +113,8 @@ typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
                       self.p_object_unbox &&
                       self.p_string_chars &&
                       self.p_string_length &&
-                      self.p_array_length);
+                      self.p_array_length &&
+                      self.p_object_get_class);
     return self.available;
 }
 
@@ -159,6 +163,25 @@ typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
     Il2CppObject *found = self.p_runtime_invoke(findMethod, NULL, params, &exc);
     if (exc || !found) return NULL;
     return [self isUnityObjectAlive:found] ? found : NULL;
+}
+
+- (nullable Il2CppArray *)findAllUnityObjectsOfClass:(Il2CppClass *)targetClass {
+    if (!targetClass || ![self ensureResolved]) return NULL;
+    Il2CppClass *unityObjClass = [self findClassNamespace:"UnityEngine" name:"Object"];
+    if (!unityObjClass) return NULL;
+    const MethodInfo *findAllMethod = self.p_class_get_method_from_name(unityObjClass, "FindObjectsOfType", 1);
+    if (!findAllMethod) return NULL;
+
+    const Il2CppType *type = self.p_class_get_type(targetClass);
+    if (!type) return NULL;
+    Il2CppObject *typeObj = self.p_type_get_object(type);
+    if (!typeObj) return NULL;
+
+    void *params[1] = { typeObj };
+    Il2CppObject *exc = NULL;
+    Il2CppObject *arr = self.p_runtime_invoke(findAllMethod, NULL, params, &exc);
+    if (exc || !arr) return NULL;
+    return (Il2CppArray *)arr;
 }
 
 - (nullable NSString *)nsStringFromIl2CppString:(Il2CppString *)str {
@@ -257,20 +280,33 @@ typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
         }
         snap.il2cppLoaded = YES;
 
+        // RealTimeManagerPortal is a MonoBehaviour (parentIdx=44655) holding _inGameDataAdmin (non-MonoBehaviour!)
+        Il2CppClass *portalClass = [strongSelf findClassNamespace:"" name:"RealTimeManagerPortal"];
+        Il2CppObject *portalObj = [strongSelf findActiveUnityObjectOfClass:portalClass];
         Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
-        Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        Il2CppObject *inGameObj = [strongSelf readObjectField:"_inGameDataAdmin" onObject:portalObj ofClass:portalClass];
+
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        Il2CppArray *fallbackPCs = NULL;
+        uint32_t fallbackCount = 0;
         if (!inGameObj) {
+            fallbackPCs = [strongSelf findAllUnityObjectsOfClass:pcClass];
+            fallbackCount = fallbackPCs ? strongSelf.p_array_length(fallbackPCs) : 0;
+        }
+
+        if (!inGameObj && fallbackCount == 0) {
             snap.inMatch = NO;
             snap.matchState = HiddenRoleMatchStateLobby;
-            snap.diagnosticDetail = @"IL2CPP active: InGameDataAdmin not active (Lobby / Menu)";
+            snap.diagnosticDetail = @"IL2CPP active: Portal/PlayerController not active (Lobby / Menu)";
             return;
         }
 
         snap.inMatch = YES;
-        int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        int32_t stage = inGameObj ? [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:4] : 4;
         snap.matchState = [strongSelf mapGameStage:stage];
+        snap.voiceChannelJoined = inGameObj ? [strongSelf readInt32Field:"channelVoiceJoined" onObject:inGameObj ofClass:inGameClass fallback:0] : 0;
 
-        Il2CppObject *matchingObj = [strongSelf readObjectField:"matchingData" onObject:inGameObj ofClass:inGameClass];
+        Il2CppObject *matchingObj = inGameObj ? [strongSelf readObjectField:"matchingData" onObject:inGameObj ofClass:inGameClass] : NULL;
         Il2CppClass *matchingClass = [strongSelf findClassNamespace:"" name:"MatchingData"];
         NSString *matchId = [strongSelf readStringField:"matchId" onObject:matchingObj ofClass:matchingClass];
         if (matchId.length == 0) {
@@ -283,47 +319,31 @@ typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
         }
         snap.matchId = matchId;
 
-        Il2CppObject *listObj = [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass];
-        if (!listObj) {
-            snap.diagnosticDetail = @"InGameDataAdmin active; lsPlayerController is nil";
+        Il2CppArray *itemsArray = NULL;
+        uint32_t safeCount = 0;
+
+        Il2CppObject *listObj = inGameObj ? [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass] : NULL;
+        if (listObj) {
+            Il2CppClass *actualListClass = strongSelf.p_object_get_class(listObj);
+            int32_t listSize = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:actualListClass fallback:0];
+            itemsArray = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:listObj ofClass:actualListClass];
+            if (itemsArray && listSize > 0) {
+                uint32_t arrLen = strongSelf.p_array_length(itemsArray);
+                safeCount = (uint32_t)MIN((uint32_t)listSize, MIN(arrLen, 32U));
+            }
+        }
+        if (safeCount == 0 && fallbackCount > 0) {
+            itemsArray = fallbackPCs;
+            safeCount = MIN(fallbackCount, 32U);
+        }
+        if (!itemsArray || safeCount == 0) {
+            snap.diagnosticDetail = [NSString stringWithFormat:@"InMatch (%@) stage=%d; roster size=0", matchId, stage];
             return;
         }
 
-        // Read List<PlayerController>._items and ._size safely
-        Il2CppClass *listClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
-        (void)listClass;
-        FieldInfo *itemsField = strongSelf.p_class_get_field_from_name(inGameClass, "lsPlayerController");
-        (void)itemsField;
-
-        // Access generic List<T> fields via runtime object's class? Use runtime_invoke get_Count / get_Item?
-        // Even simpler: in IL2CPP List<T>, fields "_items" and "_size" exist on List<T> itself.
-        // We don't have il2cpp_object_get_class resolved above, so use get_Count / get_Item? No, add il2cpp_object_get_class or read via array?
-        // Let's resolve il2cpp_object_get_class inline safely:
-        typedef Il2CppClass *(*fn_obj_get_class)(Il2CppObject *);
-        fn_obj_get_class get_cls = (fn_obj_get_class)dlsym(RTLD_DEFAULT, "il2cpp_object_get_class");
-        if (!get_cls) {
-            void *uf = dlopen("@rpath/UnityFramework.framework/UnityFramework", RTLD_LAZY | RTLD_NOLOAD);
-            if (uf) get_cls = (fn_obj_get_class)dlsym(uf, "il2cpp_object_get_class");
-        }
-        if (!get_cls) {
-            snap.diagnosticDetail = @"InGameDataAdmin active; il2cpp_object_get_class missing";
-            return;
-        }
-
-        Il2CppClass *actualListClass = get_cls(listObj);
-        int32_t listSize = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:actualListClass fallback:0];
-        Il2CppArray *itemsArray = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:listObj ofClass:actualListClass];
-        if (!itemsArray || listSize <= 0) {
-            snap.diagnosticDetail = [NSString stringWithFormat:@"InGameDataAdmin active (matchId=%@); roster size=0", matchId];
-            return;
-        }
-
-        uint32_t arrLen = strongSelf.p_array_length(itemsArray);
-        uint32_t safeCount = (uint32_t)MIN((uint32_t)listSize, MIN(arrLen, 32U));
-        // Il2CppArray elements start after header (32 bytes on 64-bit: Il2CppObject(16) + bounds(8) + max_length(8))
+        // Il2CppArray elements start after header (32 bytes on 64-bit)
         Il2CppObject **elements = (Il2CppObject **)((uintptr_t)itemsArray + 32);
 
-        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
         Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
         NSMutableArray<HiddenRolePlayerRecord *> *parsed = [NSMutableArray arrayWithCapacity:safeCount];
 
@@ -336,6 +356,10 @@ typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
             int32_t seatIdx = [strongSelf readInt32Field:"SeatIndex" onObject:pc ofClass:pcClass fallback:(int32_t)(i + 1)];
 
             Il2CppObject *pd = [strongSelf readObjectField:"playerData" onObject:pc ofClass:pcClass];
+            if (isMine) {
+                snap.localPlayerDead = isDead;
+                snap.localPlayerSilencerMuted = [strongSelf readBoolField:"isSilencerMuted" onObject:pd ofClass:pdClass fallback:NO];
+            }
             NSString *pid = [strongSelf readStringField:"id" onObject:pd ofClass:pdClass];
             if (pid.length == 0) {
                 pid = [NSString stringWithFormat:@"seat_%d", seatIdx];
