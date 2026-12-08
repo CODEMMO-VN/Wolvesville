@@ -11,7 +11,8 @@
 | **SOURCE IMPLEMENTED** | **VERIFIED** | 7-module architecture (`HiddenRolesModels`, `HiddenRolesLogger`, `RoleDataValidator`, `PlayerRoleRepository`, `MatchStateTracker`, `TestDataProvider`, `HiddenRolesPresenter`, `HiddenRolesManager`) integrated into `AdsControlPanel.h/.m`, `AdsControlLifecycle.m`, `Makefile`, `Build/build_manifest.json`, `Build/build_adscontrol.sh`. |
 | **UNIT TESTED** | **VERIFIED** | `python Tests/static_audit.py` (`files=38 checks=164 errors=0`) and `python Tests/test_adscontrol_logic.py` (`Ran 18 tests in 0.001s OK`, covering empty list, missing/unknown role, invalid data, stale timestamp, match mismatch, duplicate upsert, session change purge, match End state, player leave, app restart, network error, 200-player search filter). |
 | **INTEGRATION TESTED** | **PARTIAL / BLOCKED** | UI & lifecycle wiring verified by static audit; live HTTP/JSON integration against Wolvesville test server is **BLOCKED: NO AUTHORIZED ROLE DATA SOURCE**. |
-| **DEVICE TESTED** | **BLOCKED** | No local macOS/Xcode/iPhoneOS SDK (`Build/verify_env.ps1`: `MISSING clang, clang++, ld64, xcodebuild, codesign, ldid, zsign, dpkg-deb`). GitHub Actions run `48101999521` failed at Step 4 (`Build AdsControl.dylib and AdsControl.deb via Theos`); full log inspection is **BLOCKED / AUTH_REQUIRED** (GitHub login required in browser). |
+| **CI BUILD (ARM64 Theos)** | **VERIFIED** | GitHub Actions run `48105083626` (commit `391f38e`): `status=completed`, `conclusion=success`, artifact `AdsControl-iOS-ARM64-Theos` (`226,175` bytes). |
+| **DEVICE TESTED** | **BLOCKED** | Đã có artifact `AdsControl-iOS-ARM64-Theos` mới nhất từ CI (`48105083626`), nhưng chưa cài và chạy kiểm thử trực tiếp trên iPhone thật. |
 | **REAL TEST SESSION VERIFIED** | **BLOCKED** | **BLOCKED: NO AUTHORIZED ROLE DATA SOURCE** and no physical iPhone test session executed. |
 
 ---
