@@ -85,7 +85,7 @@
         if (state == HiddenRoleMatchStateEnd) {
             [strongSelf.repository clearAll];
             strongSelf.selectedPlayerId = nil;
-            [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
+            [[ShowAllPlayerRolesController sharedController] restoreCardIndicatorsOnMatchEnd];
             if (strongSelf.onMatchEnded) {
                 dispatch_async(dispatch_get_main_queue(), strongSelf.onMatchEnded);
             }
@@ -105,7 +105,7 @@
                                                                       records:validated];
         } else if (matchChanged) {
             [strongSelf.repository clearAll];
-            [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
+            [[ShowAllPlayerRolesController sharedController] restoreCardIndicatorsOnMatchEnd];
         } else {
             [[ShowAllPlayerRolesController sharedController] applyWithEnabled:strongSelf.showAllPlayerRoles
                                                                       matchId:strongSelf.matchTracker.currentMatchId

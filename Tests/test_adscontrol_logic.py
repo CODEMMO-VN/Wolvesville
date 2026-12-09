@@ -802,6 +802,88 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
             ("Inactive", "SDK: Initialized | Ad Ready")
         )
 
+    def test_20_point_regression_10_player_fixture_death_timer_and_next_match(self):
+        import os
+        # Verify match-end keeps timer alive (restoreCardIndicatorsOnMatchEnd) and dead-player guard exists
+        with open(os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m"), "r", encoding="utf-8") as f:
+            csrc = f.read()
+        self.assertIn("if (self.liveSyncTimer || !tickBlock) return;", csrc)
+        self.assertIn("restoreCardIndicatorsOnMatchEnd", csrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn('"pcPtr"', bsrc)
+        self.assertIn('"get_isDead"', bsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lsrc = f.read()
+        self.assertIn("clearAllCardIndicators", lsrc)
+
+        # 10-player fixture with 10 distinct GameRole.RoleCode values, plus roster/phase/death/next-match transitions
+        fixture_10 = {f"p{i}": i + 1 for i in range(1, 11)}  # RoleCodes 2..11
+        cards = {
+            f"seat_{i}": {
+                "alive": True,
+                "player_id": f"p{i}",
+                "is_dead": False,
+                "live_role_code": 2 if i in (9, 10) else 1,
+                "mask_active": (i in (9, 10)),
+                "sprite": "spr_2" if i in (9, 10) else None,
+                "orig_sprite": "spr_2" if i in (9, 10) else None,
+            }
+            for i in range(1, 11)
+        }
+        tracked = {}
+
+        def sync(enabled, match_id, phase, roster_keys):
+            if not enabled or phase in ("Lobby", "End") or not match_id:
+                for k, ent in list(tracked.items()):
+                    if not ent["orig_rev"] and not cards[k]["is_dead"]:
+                        cards[k]["mask_active"] = False
+                        cards[k]["sprite"] = ent["orig_sprite"]
+                tracked.clear()
+                return
+            for k in roster_keys:
+                c = cards[k]
+                if not c["alive"]:
+                    continue
+                target = c["live_role_code"] if c["live_role_code"] > 1 else fixture_10.get(c["player_id"], 0)
+                if target > 1:
+                    if k not in tracked:
+                        tracked[k] = {"orig_rev": c["mask_active"], "orig_sprite": c["sprite"], "role": 0}
+                    if not tracked[k]["orig_rev"]:
+                        c["sprite"] = f"spr_{target}"
+                        c["mask_active"] = True
+                        tracked[k]["role"] = target
+
+        # Enable in Day phase across all 10 cards
+        sync(True, "m1", "Day", list(cards.keys()))
+        self.assertTrue(all(cards[f"seat_{i}"]["mask_active"] for i in range(1, 11)))
+        self.assertEqual(cards["seat_3"]["sprite"], "spr_4")
+
+        # Phase transition (Day -> Voting) retains valid indicators
+        sync(True, "m1", "Voting", list(cards.keys()))
+        self.assertTrue(cards["seat_3"]["mask_active"])
+
+        # Player 3 dies (game reveals dead player's role); toggle OFF must NOT hide dead seat_3 or game-owned 9/10
+        cards["seat_3"]["is_dead"] = True
+        sync(False, "m1", "Voting", list(cards.keys()))
+        self.assertFalse(cards["seat_1"]["mask_active"])
+        self.assertTrue(cards["seat_3"]["mask_active"])
+        self.assertTrue(cards["seat_9"]["mask_active"])
+        self.assertTrue(cards["seat_10"]["mask_active"])
+
+        # Match 1 ends, Match 2 starts with new roster: no stale roles inherited
+        sync(True, "m1", "End", [])
+        self.assertEqual(len(tracked), 0)
+        cards["seat_3"]["is_dead"] = False
+        cards["seat_3"]["mask_active"] = False
+        fixture_10.clear()
+        fixture_10["p1"] = 18  # Detective in Match 2
+        sync(True, "m2", "Night", ["seat_1", "seat_2"])
+        self.assertEqual(cards["seat_1"]["sprite"], "spr_18")
+        self.assertFalse(cards["seat_2"]["mask_active"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -8,6 +8,7 @@
 #import "AdsDiagnosticLogger.h"
 #import "HiddenRolesManager.h"
 #import "MiscManager.h"
+#import "ShowAllPlayerRolesController.h"
 
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
@@ -93,6 +94,7 @@
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
     [self.miscManager stopActiveTestsForReason:@"Lifecycle Dealloc"];
 }
 

@@ -611,6 +611,14 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
 
 - (void)restoreTrackedCardEntry:(NSDictionary *)entry gameObjClass:(Il2CppClass *)goClass imageClass:(Il2CppClass *)imgClass {
     if (!entry || [entry[@"originallyRevealed"] boolValue]) return;
+    Il2CppObject *pcObj = [entry[@"pcPtr"] pointerValue];
+    if (pcObj && [self isUnityObjectAlive:pcObj]) {
+        Il2CppClass *pcClass = [self findClassNamespace:"" name:"PlayerController"];
+        if (pcClass && [self invokeBoolMethod:"get_isDead" onObject:pcObj ofClass:pcClass fallback:NO]) {
+            // Game officially reveals dead players' roles; do not hide game-owned badge
+            return;
+        }
+    }
     Il2CppObject *maskObj = [entry[@"maskPtr"] pointerValue];
     if (maskObj && [self isUnityObjectAlive:maskObj]) {
         [self setGameObject:maskObj active:NO];
@@ -736,6 +744,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
                         entry = [@{
                             @"originallyRevealed": @NO,
                             @"roleCode": @(0),
+                            @"pcPtr": [NSValue valueWithPointer:pc],
                             @"maskPtr": [NSValue valueWithPointer:maskObj],
                             @"imgPtr": [NSValue valueWithPointer:imgObj],
                             @"origSpritePtr": [NSValue valueWithPointer:origSprite]

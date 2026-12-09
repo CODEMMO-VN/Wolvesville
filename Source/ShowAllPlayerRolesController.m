@@ -79,6 +79,10 @@
     [self.cardRenderer renderIndicatorsForMatchId:matchId matchState:matchState records:records];
 }
 
+- (void)restoreCardIndicatorsOnMatchEnd {
+    [self.cardRenderer restoreOriginalCardIndicators];
+}
+
 - (void)clearAllCardIndicators {
     [self stopLiveSync];
     [self.cardRenderer restoreOriginalCardIndicators];

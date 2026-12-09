@@ -21,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
               matchState:(HiddenRoleMatchState)matchState
                  records:(NSArray<HiddenRolePlayerRecord *> *)records;
 
+- (void)restoreCardIndicatorsOnMatchEnd;
 - (void)clearAllCardIndicators;
 
 @end
