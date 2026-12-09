@@ -696,396 +696,6 @@ class TestRemainingModuleWiringAndGuards(unittest.TestCase):
         self.assertIn("strongSelf.checkGeneration != activeGen", asrc)
 
 
-class MultiChannelPolicySim:
-    PUBLIC = 2      # Village
-    WEREWOLVES = 3  # Werewolf
-    IN_JAIL = 4     # Jailor
-    IN_BED = 5      # Moon Lady
-    HELL = 6        # Hell
-
-    def __init__(self):
-        self.toggles = {
-            self.PUBLIC: True,
-            self.WEREWOLVES: False,
-            self.IN_JAIL: False,
-            self.IN_BED: False,
-            self.HELL: False,
-        }
-
-    def is_enabled(self, ch):
-        if ch in (1, 7):  # None / pwf system rows follow Village main chat
-            return self.toggles[self.PUBLIC]
-        return self.toggles.get(ch, False)
-
-    def set_channel(self, ch, val):
-        if ch in self.toggles:
-            self.toggles[ch] = bool(val)
-
-    def set_all(self, val):
-        for k in list(self.toggles.keys()):
-            self.toggles[k] = bool(val)
-
-
-class MultiChannelRepoSim:
-    def __init__(self):
-        self.messages = []
-        self.seen = set()
-        self.counts = {}
-
-    def reset(self):
-        self.messages.clear()
-        self.seen.clear()
-        self.counts.clear()
-
-    def make_key(self, msg):
-        if msg.get("id"):
-            return f"id:{msg['id']}|ch:{msg['chanel']}"
-        return f"ch:{msg['chanel']}|seat:{msg['seatIdx']}|ts:{msg['timestamp']}|type:{msg.get('typeChatLog', 2)}|txt:{msg['message']}"
-
-    def ingest(self, msg):
-        if not msg.get("authorized", True):
-            return False
-        ch = msg.get("chanel")
-        if ch not in (1, 2, 3, 4, 5, 6, 7):
-            return False
-        key = self.make_key(msg)
-        if key in self.seen:
-            return False
-        self.seen.add(key)
-        ts = msg.get("timestamp", 0)
-        idx = len(self.messages)
-        while idx > 0 and self.messages[idx - 1]["timestamp"] > ts:
-            idx -= 1
-        self.messages.insert(idx, dict(msg))  # preserve original source fields
-        self.counts[ch] = self.counts.get(ch, 0) + 1
-        return True
-
-    def filtered(self, policy):
-        return [m for m in self.messages if policy.is_enabled(m["chanel"])]
-
-
-class TestMultiChannelChatViewer(unittest.TestCase):
-    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-
-    def _sample_messages(self):
-        return [
-            {"id": "m1", "seatIdx": 1, "chanel": 2, "timestamp": 100, "message": "hello village"},
-            {"id": "m2", "seatIdx": 2, "chanel": 3, "timestamp": 110, "message": "bite 5"},
-            {"id": "m3", "seatIdx": 3, "chanel": 4, "timestamp": 120, "message": "who are you"},
-            {"id": "m4", "seatIdx": 4, "chanel": 5, "timestamp": 130, "message": "good night"},
-            {"id": "m5", "seatIdx": 5, "chanel": 6, "timestamp": 140, "message": "rip"},
-        ]
-
-    def test_01_to_06_channel_combinations(self):
-        repo = MultiChannelRepoSim()
-        for m in self._sample_messages():
-            repo.ingest(m)
-        p = MultiChannelPolicySim()
-
-        # 1. Default: Village ON, others OFF
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2])
-        # 2. Village + Werewolf
-        p.set_channel(3, True)
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3])
-        # 3. Village + Jailor
-        p.set_channel(3, False)
-        p.set_channel(4, True)
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 4])
-        # 4. Village + Moon Lady
-        p.set_channel(4, False)
-        p.set_channel(5, True)
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 5])
-        # 5. Village + Hell
-        p.set_channel(5, False)
-        p.set_channel(6, True)
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 6])
-        # 6. All 5 ON
-        p.set_all(True)
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3, 4, 5, 6])
-
-    def test_07_to_14_toggle_and_live_arrival_edge_cases(self):
-        repo = MultiChannelRepoSim()
-        p = MultiChannelPolicySim()
-        # 9 & 10: incoming enabled vs disabled channel
-        repo.ingest({"id": "a1", "seatIdx": 1, "chanel": 2, "timestamp": 10, "message": "v1"})
-        repo.ingest({"id": "a2", "seatIdx": 2, "chanel": 3, "timestamp": 20, "message": "w1"})
-        self.assertEqual([m["id"] for m in repo.filtered(p)], ["a1"])
-
-        # 7 & 8: rapid toggle off/on preserves source & order without duplication
-        for _ in range(5):
-            p.set_channel(3, True)
-            self.assertEqual([m["id"] for m in repo.filtered(p)], ["a1", "a2"])
-            p.set_channel(3, False)
-            self.assertEqual([m["id"] for m in repo.filtered(p)], ["a1"])
-
-        # 11: two messages with identical text in different channels stay distinct
-        repo.ingest({"id": "same1", "seatIdx": 1, "chanel": 2, "timestamp": 30, "message": "trust me"})
-        repo.ingest({"id": "same2", "seatIdx": 1, "chanel": 3, "timestamp": 31, "message": "trust me"})
-        p.set_all(True)
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3, 2, 3])
-
-        # 12, 13, 14: burst arrival while toggling and menu closed
-        for i in range(10):
-            repo.ingest({"id": f"b{i}", "seatIdx": 2, "chanel": 6, "timestamp": 40 + i, "message": f"hell {i}"})
-        p.set_channel(6, False)
-        self.assertNotIn(6, [m["chanel"] for m in repo.filtered(p)])
-        p.set_channel(6, True)
-        self.assertEqual(len([m for m in repo.filtered(p) if m["chanel"] == 6]), 10)
-
-    def test_15_to_22_reconnect_match_lifecycle_validation_and_perf(self):
-        import time
-        repo = MultiChannelRepoSim()
-        p = MultiChannelPolicySim()
-        p.set_all(True)
-
-        # 15 & 18: Reconnect recovery replays same messages -> zero duplicates
-        orig = self._sample_messages()
-        for m in orig:
-            self.assertTrue(repo.ingest(m))
-        for m in orig:
-            self.assertFalse(repo.ingest(m))
-        self.assertEqual(len(repo.messages), 5)
-
-        # 19 & 20: invalid channel id & unauthorized data rejected; missing channel reports 0
-        self.assertFalse(repo.ingest({"id": "bad1", "seatIdx": 1, "chanel": 99, "timestamp": 200, "message": "x"}))
-        self.assertFalse(repo.ingest({"id": "bad2", "seatIdx": 1, "chanel": 3, "timestamp": 201, "message": "x", "authorized": False}))
-        self.assertEqual(repo.counts.get(99, 0), 0)
-
-        # 16 & 17: end match -> reset -> new match clean
-        repo.reset()
-        self.assertEqual(len(repo.messages), 0)
-        repo.ingest({"id": "n1", "seatIdx": 1, "chanel": 2, "timestamp": 300, "message": "new match"})
-        self.assertEqual([m["id"] for m in repo.filtered(p)], ["n1"])
-
-        # 21: original Village chat preserved when system row (chanel=1) arrives
-        repo.ingest({"id": "sys1", "seatIdx": -1, "chanel": 1, "timestamp": 301, "message": "Day 1", "typeChatLog": 6})
-        p.set_all(False)
-        p.set_channel(2, True)
-        self.assertEqual([m["id"] for m in repo.filtered(p)], ["n1", "sys1"])
-
-        # 22: performance with long history (2,000 messages)
-        repo.reset()
-        t0 = time.perf_counter()
-        for i in range(2000):
-            repo.ingest({"id": f"p{i}", "seatIdx": (i % 12) + 1, "chanel": 2 + (i % 5), "timestamp": 1000 + i, "message": "msg"})
-        res = repo.filtered(p)
-        elapsed = time.perf_counter() - t0
-        self.assertEqual(len(res), 400)
-        self.assertLess(elapsed, 0.5)
-
-    def test_source_wiring_and_no_logic_in_panel(self):
-        import os
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.h"), "r", encoding="utf-8") as f:
-            mh = f.read()
-        for enum_val in ("MultiChannelChatChannelPublic = 2", "MultiChannelChatChannelWerewolves = 3",
-                         "MultiChannelChatChannelInJail = 4", "MultiChannelChatChannelInBed = 5",
-                         "MultiChannelChatChannelHell = 6"):
-            self.assertIn(enum_val, mh)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatSectionView.m"), "r", encoding="utf-8") as f:
-            sv = f.read()
-        self.assertIn("Channel Type:", sv)
-        self.assertIn("All ON", sv)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlPanel.m"), "r", encoding="utf-8") as f:
-            pm = f.read()
-        self.assertIn("MultiChannelChatSectionView", pm)
-        self.assertNotIn("InGameChatLogController", pm)  # Panel stays UI-only
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
-            bm = f.read()
-        self.assertIn("InGameChatLogController", bm)
-        self.assertIn("_lsMessageViewData", bm)
-        self.assertIn("il2cpp_gchandle_new", bm)
-
-
-class TestMultiChannelChatForensicAudit(unittest.TestCase):
-    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-
-    def test_forensic_none_and_pwf_not_misclassified_as_village(self):
-        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
-            src = f.read()
-        self.assertIn("shouldDisplayMessage:", src)
-        self.assertIn("Do not misclassify None (1) or pwf (7) as one of the 5 user channels", src)
-        # Verify isChannelEnabled returns NO for None/pwf and only system notices (typeChatLog 3..9) pass via shouldDisplayMessage
-        self.assertIn("message.logChatType >= 3 && message.logChatType <= 9", src)
-
-    def test_forensic_message_key_includes_player_id_and_occurrence_index(self):
-        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
-            src = f.read()
-        self.assertIn("pid:%@", src)
-        self.assertIn("occ:%lu", src)
-
-        # Simulate two identical-text messages in same channel with missing timestamp (ts=0) -> both preserved
-        # While reconnect replay of same snapshot (occ=0, occ=1) -> deduped cleanly
-        def make_key(msg_id, ch, seat, pid, ts, typ, occ, txt):
-            if msg_id:
-                return f"id:{msg_id}|ch:{ch}"
-            return f"ch:{ch}|seat:{seat}|pid:{pid}|ts:{ts}|type:{typ}|occ:{occ}|txt:{txt}"
-
-        k0 = make_key(None, 2, 1, "p1", 0, 2, 0, "ok")
-        k1 = make_key(None, 2, 1, "p1", 0, 2, 1, "ok")
-        k_diff_sender = make_key(None, 2, 1, "p2", 0, 2, 0, "ok")
-        self.assertNotEqual(k0, k1)
-        self.assertNotEqual(k0, k_diff_sender)
-        self.assertEqual(k0, make_key(None, 2, 1, "p1", 0, 2, 0, "ok"))
-
-    def test_forensic_gchandle_cross_match_and_pointer_refresh_guards(self):
-        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
-            bsrc = f.read()
-        self.assertIn("trackedChatControllerPtr", bsrc)
-        self.assertIn("trackedChatListPtr", bsrc)
-        self.assertIn("if (oldTarget != rowObj)", bsrc)
-        self.assertIn("strongSelf.p_gchandle_free(existingVal);", bsrc)
-        self.assertIn("typedef uintptr_t (*fn_il2cpp_gchandle_new)", bsrc)
-        self.assertIn("unsignedLongLongValue", bsrc)
-        self.assertNotIn("uint32_t (*fn_il2cpp_gchandle_new)", bsrc)
-        self.assertNotIn("unsignedIntValue", bsrc)
-        self.assertIn("![liveVisibleKeys isEqualToArray:desiredVisibleKeys]", bsrc)
-
-    def test_forensic_lifecycle_background_pause_and_view_dealloc_cleanup(self):
-        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
-            lsrc = f.read()
-        self.assertIn("UIApplicationDidEnterBackgroundNotification", lsrc)
-        self.assertIn("[self.chatManager stopLiveSync]", lsrc)
-        self.assertIn("[self.chatManager startLiveSyncIfNeeded]", lsrc)
-
-        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "MultiChannelChatSectionView.m"), "r", encoding="utf-8") as f:
-            vsrc = f.read()
-        self.assertIn("- (void)dealloc", vsrc)
-        self.assertIn("self.manager.onStateUpdated = nil;", vsrc)
-
-
-class ActiveLockPolicySim(MultiChannelPolicySim):
-    def __init__(self):
-        super().__init__()
-        self.locked = 0
-
-    def is_lockable(self, ch):
-        return ch in (2, 3, 4, 5, 6)
-
-    def update_locked(self, ch):
-        self.locked = ch if self.is_lockable(ch) else 0
-
-    def is_locked(self, ch):
-        return self.is_lockable(self.locked) and self.locked == ch
-
-    def is_enabled(self, ch):
-        if self.is_locked(ch):
-            return True
-        return self.toggles.get(ch, False)
-
-    def set_channel(self, ch, val):
-        if self.is_locked(ch) and not val:
-            return False
-        if ch in self.toggles:
-            self.toggles[ch] = bool(val)
-        return True
-
-    def set_all(self, val):
-        for k in list(self.toggles.keys()):
-            self.set_channel(k, val)
-
-    def reset_defaults(self):
-        self.toggles = {2: True, 3: False, 4: False, 5: False, 6: False}
-
-
-class TestActiveChannelLock(unittest.TestCase):
-    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-
-    def test_01_to_06_each_active_channel_locked_and_others_toggleable(self):
-        repo = MultiChannelRepoSim()
-        for ch in (2, 3, 4, 5, 6):
-            repo.ingest({"id": f"m{ch}", "seatIdx": 1, "chanel": ch, "timestamp": ch * 10, "message": f"msg{ch}"})
-
-        for active_ch in (2, 3, 4, 5, 6):
-            p = ActiveLockPolicySim()
-            p.update_locked(active_ch)
-            self.assertTrue(p.is_locked(active_ch))
-            self.assertTrue(p.is_enabled(active_ch))
-            # Cannot disable active channel
-            self.assertFalse(p.set_channel(active_ch, False))
-            self.assertTrue(p.is_enabled(active_ch))
-            # Repository filter MUST include active channel messages
-            self.assertIn(active_ch, [m["chanel"] for m in repo.filtered(p)])
-            # Non-active channels can be toggled freely
-            other_ch = 3 if active_ch != 3 else 2
-            self.assertTrue(p.set_channel(other_ch, True))
-            self.assertTrue(p.is_enabled(other_ch))
-            self.assertTrue(p.set_channel(other_ch, False))
-            self.assertFalse(p.is_enabled(other_ch))
-
-    def test_07_to_14_channel_transitions_and_preservation_of_secondary_toggles(self):
-        p = ActiveLockPolicySim()
-        # Start in Village (2), user enables Hell (6)
-        p.update_locked(2)
-        p.set_channel(6, True)
-        # 7. Village -> Werewolf (3): Werewolf locked ON, Village unlocked (stays ON until user turns off), Hell stays ON
-        p.update_locked(3)
-        self.assertTrue(p.is_locked(3))
-        self.assertFalse(p.is_locked(2))
-        self.assertTrue(p.is_enabled(3))
-        self.assertTrue(p.is_enabled(6))
-        self.assertTrue(p.set_channel(2, False))  # old Village can now be turned OFF
-        self.assertFalse(p.is_enabled(2))
-        # 8-11. Werewolf -> Jailor (4) -> Moon Lady (5) -> Hell (6) -> Village (2)
-        for next_ch in (4, 5, 6, 2):
-            prev_ch = p.locked
-            p.update_locked(next_ch)
-            self.assertTrue(p.is_locked(next_ch))
-            self.assertFalse(p.is_locked(prev_ch))
-            self.assertTrue(p.is_enabled(next_ch))
-            # Never auto-enables all 5 channels on transition
-            self.assertFalse(all(p.is_enabled(c) for c in (2, 3, 4, 5, 6)))
-
-    def test_15_to_27_lifecycle_invalid_channel_repo_sync_and_source_audit(self):
-        repo = MultiChannelRepoSim()
-        for ch in (2, 3, 4, 5, 6):
-            repo.ingest({"id": f"x{ch}", "seatIdx": 1, "chanel": ch, "timestamp": ch, "message": f"txt{ch}"})
-
-        p = ActiveLockPolicySim()
-        p.update_locked(5)  # Moon Lady
-        p.set_channel(3, True)  # Werewolf secondary ON
-        # 15. Reconnect keeps lock & secondary toggle, zero duplicates
-        self.assertFalse(repo.ingest({"id": "x5", "seatIdx": 1, "chanel": 5, "timestamp": 5, "message": "txt5"}))
-        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3, 5])
-        # 17. Match end releases lock
-        p.update_locked(0)
-        self.assertEqual(p.locked, 0)
-        self.assertFalse(p.is_locked(5))
-        # 18-20. Runtime not ready / invalid channel / None / pwf -> never guesses Village lock!
-        for invalid in (-1, 0, 1, 7, 99):
-            p.update_locked(invalid)
-            self.assertEqual(p.locked, 0)
-            self.assertFalse(p.is_locked(2))
-        # 21. Reset defaults while in Werewolf still keeps Werewolf locked ON
-        p.update_locked(3)
-        p.reset_defaults()
-        self.assertTrue(p.is_enabled(3))
-        self.assertTrue(p.is_locked(3))
-        # 25-27. No messages lost after lock transition & Village original chat preserved
-        self.assertEqual(len(repo.messages), 5)
-
-        # Source-level checks across Model, Manager, SectionView
-        import os
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
-            msrc = f.read()
-        self.assertIn("isChannelLocked:", msrc)
-        self.assertIn("updateLockedChannel:", msrc)
-        self.assertIn("isLockableChannel:", msrc)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatManager.m"), "r", encoding="utf-8") as f:
-            mgsrc = f.read()
-        self.assertIn("Blocked OFF on locked active channel", mgsrc)
-        self.assertIn("LOCKED | %@", mgsrc)
-        self.assertIn("Active channel lock ->", mgsrc)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatSectionView.m"), "r", encoding="utf-8") as f:
-            vsrc = f.read()
-        self.assertIn("sw.enabled = !locked;", vsrc)
-        self.assertIn("[sender setOn:YES animated:YES];", vsrc)
-
-
 class TestMatchEntryCrashGuards(unittest.TestCase):
     ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 
@@ -1096,8 +706,8 @@ class TestMatchEntryCrashGuards(unittest.TestCase):
         self.assertIn("ensureIl2CppThreadAttached", bsrc)
         self.assertIn("il2cpp_thread_current", bsrc)
         self.assertIn("il2cpp_thread_attach", bsrc)
-        self.assertIn("BOOL chatStageReadyForFilter = (stage >= 3 && stage <= 7);", bsrc)
-        self.assertIn("BOOL chatUiReadyForReload", bsrc)
+        self.assertIn("if (stage < 3 || stage > 7)", bsrc)
+        self.assertIn("isChatControllerUiReadyForReload:", bsrc)
         self.assertIn("_rectChatCanvas", bsrc)
         self.assertIn("_txtCheckTextSize", bsrc)
 
@@ -1128,33 +738,8 @@ class TestIl2CppRuntimeBridgeStateMachine(unittest.TestCase):
             "Il2CppBridgeStateSignatureMismatch",
             "Il2CppBridgeStateExecutionFailed",
             "Il2CppBridgeStateExecutionConfirmed",
-            "if (addFailed)",
-            "if (reloadExc)",
         ):
             self.assertIn(expected, bsrc)
-
-
-class TestPrompt02MultiChannelChatAudit(unittest.TestCase):
-    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-
-    def test_raw_toggle_persistence_separated_from_active_channel_lock(self):
-        import os
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
-            msrc = f.read()
-        self.assertIn("- (BOOL)rawToggleStateForChannel:", msrc)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatManager.m"), "r", encoding="utf-8") as f:
-            mgsrc = f.read()
-        self.assertIn("[self.policy rawToggleStateForChannel:ch]", mgsrc)
-
-        # Simulate: user in Werewolf (locked=3), raw toggle for Werewolf is still False
-        # When match ends / switches back to Village (locked=2), Werewolf returns to False
-        p = ActiveLockPolicySim()
-        p.update_locked(3)
-        self.assertTrue(p.is_enabled(3))
-        self.assertFalse(p.toggles[3])  # raw toggle stays False
-        p.update_locked(2)
-        self.assertFalse(p.is_enabled(3))
 
 
 class TestPrompt04ThrowItemAudit(unittest.TestCase):
@@ -1246,7 +831,7 @@ class TestToolkitDebugSystem(unittest.TestCase):
             self.assertIn(entry, esrc)
 
         for mod_file in (
-            "Il2CppRuntimeBridge.m", "MultiChannelChatManager.m",
+            "Il2CppRuntimeBridge.m",
             "MiscThrowItemController.m", "AdsEntitlementService.m", "AdsControlLifecycle.m",
         ):
             with open(os.path.join(self.ROOT_DIR, "Source", mod_file), "r", encoding="utf-8") as f:
@@ -1343,30 +928,6 @@ class TestThreeModuleForensicRepair(unittest.TestCase):
         ])
         self.assertIsNotNone(picked)
         self.assertEqual(picked["item_id"], "tomato")
-
-    def test_multi_channel_not_delivered_distinction_and_all_five_channels(self):
-        import os
-        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatManager.m"), "r", encoding="utf-8") as f:
-            msrc = f.read()
-        self.assertIn("NOT_DELIVERED", msrc)
-
-        # Verify 5 channels independent filtering & out-of-order preservation
-        messages = [
-            {"channel": 2, "ts": 200, "text": "v2"},
-            {"channel": 3, "ts": 100, "text": "w1"},
-            {"channel": 4, "ts": 150, "text": "j1"},
-            {"channel": 5, "ts": 180, "text": "m1"},
-            {"channel": 6, "ts": 220, "text": "h1"},
-        ]
-        ordered = sorted(messages, key=lambda m: m["ts"])
-        enabled = {2, 3, 6}
-        visible = [m for m in ordered if m["channel"] in enabled]
-        self.assertEqual([m["text"] for m in visible], ["w1", "v2", "h1"])
-        # Re-enabling 4 & 5 restores without data loss
-        enabled.update({4, 5})
-        visible_all = [m for m in ordered if m["channel"] in enabled]
-        self.assertEqual(len(visible_all), 5)
-
 
 class TestF001CurtainRemoval(unittest.TestCase):
     def test_f001_bridge_settings_manager_and_ui_wiring(self):
@@ -1577,6 +1138,29 @@ class TestSpamThrowItemFullRepair(unittest.TestCase):
         self.assertEqual(local_pc["pd_seat_idx"], 0)
         self.assertEqual(target_pc["pd_seat_idx"], 15)
         self.assertLess(target_pc["pd_seat_idx"], len(roster))
+
+    def test_multi_channel_chat_removed_and_native_chat_preserved(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for fn in (
+            "MultiChannelChatModels.h", "MultiChannelChatModels.m",
+            "MultiChannelChatRepository.h", "MultiChannelChatRepository.m",
+            "MultiChannelChatManager.h", "MultiChannelChatManager.m",
+            "MultiChannelChatSectionView.h", "MultiChannelChatSectionView.m",
+        ):
+            self.assertFalse(os.path.exists(os.path.join(root_dir, "Source", fn)), f"Still exists: {fn}")
+
+        for fn in ("Makefile", "Source/AdsControlPanel.h", "Source/AdsControlPanel.m",
+                   "Source/AdsControlLifecycle.m", "Source/Il2CppRuntimeBridge.h", "Source/Il2CppRuntimeBridge.m"):
+            with open(os.path.join(root_dir, fn), "r", encoding="utf-8") as f:
+                txt = f.read()
+            self.assertNotIn("MultiChannelChat", txt, f"Leftover MultiChannelChat in {fn}")
+
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bridge_txt = f.read()
+        self.assertIn("InGameChatLogController", bridge_txt)
+        self.assertIn("MessageLogInGame", bridge_txt)
+        self.assertIn("isChatControllerUiReadyForReload:", bridge_txt)
 
 
 if __name__ == "__main__":

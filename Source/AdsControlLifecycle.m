@@ -7,7 +7,6 @@
 #import "AdsStatusPresenter.h"
 #import "AdsDiagnosticLogger.h"
 #import "MiscManager.h"
-#import "MultiChannelChatManager.h"
 #import "F002OutToHomeManager.h"
 #import "AnonymousIdentityManager.h"
 #import "ToolkitDebugManager.h"
@@ -43,7 +42,6 @@
 @property (nonatomic, strong) AdsEntitlementService *entitlementService;
 @property (nonatomic, strong) AdsStatusPresenter *statusPresenter;
 @property (nonatomic, strong) MiscManager *miscManager;
-@property (nonatomic, strong) MultiChannelChatManager *chatManager;
 @property (nonatomic, strong) F002OutToHomeManager *outToHomeManager;
 @property (nonatomic, strong) AnonymousIdentityManager *anonymousIdentityManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
@@ -104,7 +102,6 @@
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self.miscManager stopActiveTestsForReason:@"Lifecycle Dealloc"];
     [self.anonymousIdentityManager stopWatcherForReason:@"Lifecycle Dealloc"];
-    [self.chatManager clearSessionForReason:@"Lifecycle Dealloc"];
     [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Dealloc"];
     [[ToolkitDebugManager sharedManager].logger flushToDiskAsync];
 }
@@ -137,7 +134,6 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Foreground"];
         [self ensureOverlayAttached];
-        [self.chatManager startLiveSyncIfNeeded];
         [self.miscManager applyFirstNightCurtainRemovalIfNeeded];
         [self.anonymousIdentityManager startWatcherIfNeeded];
         [self.anonymousIdentityManager refreshNow];
@@ -146,7 +142,6 @@
 
 - (void)handleAppDidEnterBackground {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self.chatManager stopLiveSync];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
         [self.anonymousIdentityManager stopWatcherForReason:@"App Backgrounded"];
         [[ToolkitDebugManager sharedManager] handleAppDidEnterBackground];
@@ -175,10 +170,8 @@
         self.entitlementService.adsControlEnabled = self.settings.adsControlEnabled;
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
         self.miscManager = [[MiscManager alloc] init];
-        self.chatManager = [[MultiChannelChatManager alloc] init];
         self.outToHomeManager = [[F002OutToHomeManager alloc] init];
         self.anonymousIdentityManager = [[AnonymousIdentityManager alloc] init];
-        [self.chatManager startLiveSyncIfNeeded];
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -221,7 +214,6 @@
     AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds
                                                                       opacity:self.settings.menuOpacity
                                                                   miscManager:self.miscManager
-                                                                  chatManager:self.chatManager
                                                              outToHomeManager:self.outToHomeManager
                                                      anonymousIdentityManager:self.anonymousIdentityManager];
     self.activePanel = panel;

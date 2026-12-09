@@ -1,6 +1,5 @@
 #import <Foundation/Foundation.h>
 #import "MiscModels.h"
-#import "MultiChannelChatModels.h"
 #import "F002OutToHomeModels.h"
 #import "AnonymousIdentityModels.h"
 
@@ -47,18 +46,6 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 @property (nonatomic, copy) NSString *diagnosticDetail;
 @end
 
-@interface Il2CppLiveChatSnapshot : NSObject
-@property (nonatomic, assign) BOOL il2cppLoaded;
-@property (nonatomic, assign) BOOL inMatch;
-@property (nonatomic, assign) BOOL chatControllerFound;
-@property (nonatomic, assign) NSInteger channelChatJoined;
-@property (nonatomic, copy) NSArray<MultiChannelChatMessage *> *messages;
-@property (nonatomic, assign) BOOL filterApplied;
-@property (nonatomic, assign) NSUInteger visibleRowCount;
-@property (nonatomic, assign) NSUInteger totalTrackedRowCount;
-@property (nonatomic, copy) NSString *diagnosticDetail;
-@end
-
 @interface Il2CppRuntimeBridge : NSObject
 
 @property (nonatomic, assign, readonly) Il2CppBridgeState lastBridgeState;
@@ -74,9 +61,6 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
                                                             targetSeatIndex:(NSInteger)targetSeatIdx
                                                              selectedItemId:(nullable NSString *)selectedItemId
                                                executeSingleAuthorizedThrow:(BOOL)executeThrow;
-- (Il2CppLiveChatSnapshot *)captureLiveChatSnapshotWithAllowedChannelMask:(NSUInteger)allowedChannelMask
-                                                              applyFilter:(BOOL)applyFilter;
-- (void)clearTrackedChatHandles;
 - (BOOL)applyFirstNightCurtainRemovalWithEnabled:(BOOL)enabled
                                     updatedCount:(NSUInteger *_Nullable)updatedCount
                                 diagnosticDetail:(NSString * _Nullable * _Nullable)diagnosticDetail;

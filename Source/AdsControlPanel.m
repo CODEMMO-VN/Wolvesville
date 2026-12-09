@@ -5,8 +5,6 @@
 #import "AdsDiagnosticLogger.h"
 #import "MiscManager.h"
 #import "MiscSectionView.h"
-#import "MultiChannelChatManager.h"
-#import "MultiChannelChatSectionView.h"
 #import "F002OutToHomeManager.h"
 #import "F002OutToHomeSectionView.h"
 #import "AnonymousIdentityManager.h"
@@ -59,7 +57,6 @@
 
 // Modular TEST tab subviews (no business logic in AdsControlPanel)
 @property (nonatomic, strong) MiscSectionView *miscView;
-@property (nonatomic, strong) MultiChannelChatSectionView *multiChannelChatView;
 @property (nonatomic, strong) F002OutToHomeSectionView *outToHomeView;
 @property (nonatomic, strong) AnonymousIdentitySectionView *anonymousIdentityView;
 
@@ -71,7 +68,6 @@
 - (instancetype)initWithContainerBounds:(CGRect)bounds
                                 opacity:(CGFloat)opacity
                             miscManager:(MiscManager *)miscManager
-                            chatManager:(MultiChannelChatManager *)chatManager
                        outToHomeManager:(F002OutToHomeManager *)outToHomeManager
                anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
     CGFloat width = MIN(308.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
@@ -95,7 +91,6 @@
         [self buildLayoutWithWidth:width
                             height:height
                        miscManager:miscManager
-                       chatManager:chatManager
                   outToHomeManager:outToHomeManager
           anonymousIdentityManager:anonymousIdentityManager];
         [self applyTheme];
@@ -106,7 +101,6 @@
 - (void)buildLayoutWithWidth:(CGFloat)width
                       height:(CGFloat)height
                  miscManager:(MiscManager *)miscManager
-                 chatManager:(MultiChannelChatManager *)chatManager
             outToHomeManager:(F002OutToHomeManager *)outToHomeManager
     anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 42.0)];
@@ -158,7 +152,6 @@
                            cardW:cardW
                              pad:pad
                      miscManager:miscManager
-                     chatManager:chatManager
                 outToHomeManager:outToHomeManager
         anonymousIdentityManager:anonymousIdentityManager];
     [self showTabIndex:0];
@@ -315,10 +308,9 @@
                          cardW:(CGFloat)cardW
                            pad:(CGFloat)pad
                    miscManager:(MiscManager *)miscManager
-                   chatManager:(MultiChannelChatManager *)chatManager
               outToHomeManager:(F002OutToHomeManager *)outToHomeManager
       anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 748.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 524.0)];
 
     _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 304.0)
                                                manager:miscManager];
@@ -331,10 +323,6 @@
     _anonymousIdentityView = [[AnonymousIdentitySectionView alloc] initWithFrame:CGRectMake(pad, 432.0, cardW, 80.0)
                                                                          manager:anonymousIdentityManager];
     [_testPage addSubview:_anonymousIdentityView];
-
-    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 518.0, cardW, 218.0)
-                                                                       manager:chatManager];
-    [_testPage addSubview:_multiChannelChatView];
 
     [_bodyScrollView addSubview:_testPage];
 }
@@ -383,7 +371,6 @@
     [self.miscView applyTheme];
     [self.outToHomeView applyTheme];
     [self.anonymousIdentityView applyTheme];
-    [self.multiChannelChatView applyTheme];
 }
 
 - (void)styleSwitch:(UISwitch *)sw {
@@ -410,11 +397,10 @@
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
     else if (idx == 4) {
-        contentH = 748.0;
+        contentH = 524.0;
         [self.miscView render];
         [self.outToHomeView render];
         [self.anonymousIdentityView render];
-        [self.multiChannelChatView render];
     }
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
@@ -498,7 +484,6 @@
     [self.miscView render];
     [self.outToHomeView render];
     [self.anonymousIdentityView render];
-    [self.multiChannelChatView render];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {

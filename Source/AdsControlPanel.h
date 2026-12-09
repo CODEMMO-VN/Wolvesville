@@ -5,7 +5,6 @@
 @class AdsControlSettings;
 @class AdsDiagnosticLogger;
 @class MiscManager;
-@class MultiChannelChatManager;
 @class F002OutToHomeManager;
 @class AnonymousIdentityManager;
 
@@ -27,7 +26,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithContainerBounds:(CGRect)bounds
                                 opacity:(CGFloat)opacity
                             miscManager:(MiscManager *)miscManager
-                            chatManager:(MultiChannelChatManager *)chatManager
                        outToHomeManager:(F002OutToHomeManager *)outToHomeManager
                anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager;
 - (void)applyTheme;
