@@ -122,7 +122,7 @@
     [header addSubview:logoView];
 
     _titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(44.0, 11.0, width - 114.0, 20.0)];
-    _titleLabel.text = @"ADS CONTROL";
+    _titleLabel.text = @"WOLVESVILLE TOOLKIT";
     _titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightBold];
     [header addSubview:_titleLabel];
 
@@ -173,6 +173,14 @@
     _connectionValue = [self addRow:@"Connection:" atY:y cardW:cardW inParent:card]; y += 32.0;
     _lastCheckValue = [self addRow:@"Last Check:" atY:y cardW:cardW inParent:card]; y += 32.0;
     _diagSummaryValue = [self addRow:@"Diagnostics:" atY:y cardW:cardW inParent:card];
+
+    UILabel *copyrightLabel = [[UILabel alloc] initWithFrame:CGRectMake(pad, 220.0, cardW, 16.0)];
+    copyrightLabel.text = @"© Bùi Văn Cương";
+    copyrightLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightRegular];
+    copyrightLabel.textAlignment = NSTextAlignmentCenter;
+    [self.secondaryLabels addObject:copyrightLabel];
+    [_dashboardPage addSubview:copyrightLabel];
+
     [_bodyScrollView addSubview:_dashboardPage];
 }
 
