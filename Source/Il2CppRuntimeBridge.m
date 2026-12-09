@@ -745,15 +745,14 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             return;
         }
         int32_t cardStage = inGameObj ? [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0] : 0;
-        if (cardStage == 8 || cardStage == 10) {
-            for (NSDictionary *entry in trackedCards.allValues) {
-                [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+        if (cardStage < 3 || cardStage == 8 || cardStage == 10) {
+            if (cardStage == 8 || cardStage == 10) {
+                for (NSDictionary *entry in trackedCards.allValues) {
+                    [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+                }
+                [trackedCards removeAllObjects];
             }
-            [trackedCards removeAllObjects];
-            return;
-        }
-        if (cardStage < 3) {
-            // Defer card UI mutation during Waiting(1) / RolePick(2) so Unity scene objects finish initializing
+            // Defer card UI mutation during Waiting(1) / RolePick(2) / End(8,10) so Unity scene objects finish initializing
             return;
         }
 

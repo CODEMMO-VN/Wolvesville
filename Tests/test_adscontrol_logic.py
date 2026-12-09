@@ -1402,25 +1402,26 @@ class TestPrompt03ShowAllPlayerRolesAudit(unittest.TestCase):
         sim.begin_match_session("match-p03-1", "Day")
         # 4 distinct players with distinct authorized roles (Player A is local Seer)
         fixture_a = [
-            {"playerId": "pA", "displayName": "Alice", "roleId": "seer", "roleDisplayName": "Seer", "isLocalPlayer": True, "status": "VERIFIED"},
-            {"playerId": "pB", "displayName": "Bob", "roleId": "werewolf", "roleDisplayName": "Werewolf", "isLocalPlayer": False, "status": "VERIFIED"},
-            {"playerId": "pC", "displayName": "Carol", "roleId": "villager", "roleDisplayName": "Villager", "isLocalPlayer": False, "status": "VERIFIED"},
-            {"playerId": "pD", "displayName": "Dave", "roleId": "bodyguard", "roleDisplayName": "Bodyguard", "isLocalPlayer": False, "status": "VERIFIED"},
+            sim.validate_record({"player_id": "pA", "display_name": "Alice", "role_id": "seer", "role_display_name": "Seer", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": True, "status": "Verified"}, "match-p03-1", 1005.0),
+            sim.validate_record({"player_id": "pB", "display_name": "Bob", "role_id": "werewolf", "role_display_name": "Werewolf", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1005.0),
+            sim.validate_record({"player_id": "pC", "display_name": "Carol", "role_id": "villager", "role_display_name": "Villager", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1005.0),
+            sim.validate_record({"player_id": "pD", "display_name": "Dave", "role_id": "bodyguard", "role_display_name": "Bodyguard", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1005.0),
         ]
-        sim.replace_records(fixture_a, "match-p03-1")
+        sim.upsert_records(fixture_a)
         self.assertEqual(len(sim.records), 4)
-        roles_by_id = {r["playerId"]: r["roleId"] for r in sim.records}
+        roles_by_id = {r["player_id"]: r["role_id"] for r in sim.records}
         # Local player role (seer) never overwrites remote players
         self.assertEqual(roles_by_id, {"pA": "seer", "pB": "werewolf", "pC": "villager", "pD": "bodyguard"})
 
-        # Roster change: pC replaced by pE, pD left
+        # Roster change (replace snapshot): pC & pD left, pE joined
+        sim.records = []
         fixture_b = [
-            {"playerId": "pA", "displayName": "Alice", "roleId": "seer", "roleDisplayName": "Seer", "isLocalPlayer": True, "status": "VERIFIED"},
-            {"playerId": "pB", "displayName": "Bob", "roleId": "werewolf", "roleDisplayName": "Werewolf", "isLocalPlayer": False, "status": "VERIFIED"},
-            {"playerId": "pE", "displayName": "Eve", "roleId": "witch", "roleDisplayName": "Witch", "isLocalPlayer": False, "status": "VERIFIED"},
+            sim.validate_record({"player_id": "pA", "display_name": "Alice", "role_id": "seer", "role_display_name": "Seer", "match_id": "match-p03-1", "timestamp": 1010.0, "is_local_player": True, "status": "Verified"}, "match-p03-1", 1012.0),
+            sim.validate_record({"player_id": "pB", "display_name": "Bob", "role_id": "werewolf", "role_display_name": "Werewolf", "match_id": "match-p03-1", "timestamp": 1010.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1012.0),
+            sim.validate_record({"player_id": "pE", "display_name": "Eve", "role_id": "witch", "role_display_name": "Witch", "match_id": "match-p03-1", "timestamp": 1010.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1012.0),
         ]
-        sim.replace_records(fixture_b, "match-p03-1")
-        self.assertEqual([r["playerId"] for r in sim.records], ["pA", "pB", "pE"])
+        sim.upsert_records(fixture_b)
+        self.assertEqual([r["player_id"] for r in sim.records], ["pA", "pB", "pE"])
 
         # Match transition purges prior match records completely
         sim.begin_match_session("match-p03-2", "RolePick")
