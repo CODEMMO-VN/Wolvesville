@@ -133,6 +133,9 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [self ensureOverlayAttached];
         [self.chatManager startLiveSyncIfNeeded];
+        if (self.hiddenRolesManager.showAllPlayerRoles) {
+            self.hiddenRolesManager.showAllPlayerRoles = YES;
+        }
     });
 }
 
@@ -140,6 +143,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.chatManager stopLiveSync];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
+        [[ShowAllPlayerRolesController sharedController] stopLiveSync];
     });
 }
 
