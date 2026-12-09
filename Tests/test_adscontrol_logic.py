@@ -563,10 +563,7 @@ class TestIl2CppForensicValidation(unittest.TestCase):
         self.assertIn("withInt32Arg:1", src)
         self.assertIn("withInt32Arg:2", src)
 
-        # 4. TimeSystem.Stage 1-based enum mapping & teardown guard
-        self.assertIn("case 1: return HiddenRoleMatchStateWaiting;", src)
-        self.assertIn("case 5: return HiddenRoleMatchStateDay;", src)
-        self.assertIn("case 8:", src)
+        # 4. Teardown guard
         self.assertIn('"isQuitting"', src)
 
     def test_method_overload_resolution_simulation(self):
@@ -617,135 +614,11 @@ class TestIl2CppForensicValidation(unittest.TestCase):
         self.assertFalse(any(r["metadata_token"] == "0xffffffff" for r in m_rows))
 
 
-class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
-    """Tests for in-game player-card role indicator module (ShowAllPlayerRolesController + Il2CppRuntimeBridge)."""
+class TestRemainingModuleWiringAndGuards(unittest.TestCase):
+    """Preserved Ads Control and Il2CppRuntimeBridge tests after Show All Player Roles removal."""
 
     import os as _os
     ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
-
-    def test_module_and_bridge_wiring(self):
-        import os
-        ctrl_h = os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.h")
-        ctrl_m = os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m")
-        rend_h = os.path.join(self.ROOT_DIR, "Source", "PlayerCardRoleRenderer.h")
-        rend_m = os.path.join(self.ROOT_DIR, "Source", "PlayerCardRoleRenderer.m")
-        view_m = os.path.join(self.ROOT_DIR, "Source", "HiddenRolesSectionView.m")
-        mgr_m = os.path.join(self.ROOT_DIR, "Source", "HiddenRolesManager.m")
-        bridge_m = os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m")
-        mk = os.path.join(self.ROOT_DIR, "Makefile")
-
-        for path in (ctrl_h, ctrl_m, rend_h, rend_m, view_m, mgr_m, bridge_m, mk):
-            self.assertTrue(os.path.exists(path), f"Missing {path}")
-
-        with open(bridge_m, "r", encoding="utf-8") as f:
-            bsrc = f.read()
-        self.assertIn('"_goMaskRoleRevealed"', bsrc)
-        self.assertIn('"_imgRoleRevealed"', bsrc)
-        self.assertIn('"ShowRevealRoleUI"', bsrc)
-        self.assertIn('"get_activeSelf"', bsrc)
-        self.assertIn('"SetActive"', bsrc)
-        self.assertIn('"get_sprite"', bsrc)
-        self.assertIn('"set_sprite"', bsrc)
-        self.assertIn("originallyRevealed", bsrc)
-
-        with open(mgr_m, "r", encoding="utf-8") as f:
-            msrc = f.read()
-        self.assertIn("ShowAllPlayerRolesController", msrc)
-        self.assertIn("startLiveSyncWithTickBlock:", msrc)
-        self.assertIn("clearAllCardIndicators", msrc)
-        self.assertIn("applyWithEnabled:", msrc)
-
-        with open(view_m, "r", encoding="utf-8") as f:
-            vsrc = f.read()
-        # TEST tab must contain only the ON/OFF toggle, not a player-name/Unknown table
-        self.assertNotIn("UITableView", vsrc)
-        self.assertNotIn("Roles remain Unknown", vsrc)
-        self.assertIn("SHOW ALL PLAYER ROLES", vsrc)
-
-        with open(mk, "r", encoding="utf-8") as f:
-            mksrc = f.read()
-        self.assertIn("Source/PlayerCardRoleRenderer.m", mksrc)
-        self.assertIn("Source/ShowAllPlayerRolesController.m", mksrc)
-
-    def test_authorized_fixture_card_lifecycle_preserves_original_indicators(self):
-        # Simulate 10 player cards: cards 9 & 10 originally revealed by game (originallyRevealed=True)
-        cards = {
-            f"seat_{i}": {
-                "player_id": f"p{i}",
-                "live_role_code": 2 if i in (9, 10) else (5 if i == 1 else 1),
-                "mask_active": (i in (9, 10)),
-                "sprite": f"spr_role_{2}" if i in (9, 10) else None,
-                "reveal_calls": 0,
-            }
-            for i in range(1, 11)
-        }
-        # Authorized test fixture provides roles for p1..p4; p5..p8 remain Unknown (1)
-        authorized_fixture = {"p1": 5, "p2": 16, "p3": 19, "p4": 21}
-        tracked = {}
-
-        def sync_cards(enabled, match_ended=False):
-            if not enabled or match_ended:
-                for k, entry in list(tracked.items()):
-                    if not entry["originallyRevealed"]:
-                        cards[k]["mask_active"] = False
-                        cards[k]["sprite"] = entry["orig_sprite"]
-                tracked.clear()
-                return sum(1 for c in cards.values() if c["mask_active"])
-
-            active_count = 0
-            for k, card in cards.items():
-                live = card["live_role_code"]
-                target = live if live > 1 else authorized_fixture.get(card["player_id"], 0)
-                if target > 1:
-                    if k not in tracked:
-                        tracked[k] = {
-                            "originallyRevealed": card["mask_active"],
-                            "roleCode": target if card["mask_active"] else 0,
-                            "orig_sprite": card["sprite"],
-                        }
-                    if not tracked[k]["originallyRevealed"] and (tracked[k]["roleCode"] != target or not card["mask_active"]):
-                        card["sprite"] = f"spr_role_{target}"
-                        card["mask_active"] = True
-                        card["reveal_calls"] += 1
-                        tracked[k]["roleCode"] = target
-                    active_count += 1
-                elif k in tracked and not tracked[k]["originallyRevealed"]:
-                    card["mask_active"] = False
-                    card["sprite"] = tracked[k]["orig_sprite"]
-                    del tracked[k]
-            return active_count
-
-        # 1. Enable: p1..p4 + game-revealed p9,p10 become active (6 badges); p5..p8 stay hidden (Unknown)
-        active = sync_cards(True)
-        self.assertEqual(active, 6)
-        self.assertTrue(cards["seat_1"]["mask_active"])
-        self.assertEqual(cards["seat_1"]["sprite"], "spr_role_5")
-        self.assertTrue(cards["seat_4"]["mask_active"])
-        self.assertEqual(cards["seat_4"]["sprite"], "spr_role_21")
-        self.assertFalse(cards["seat_5"]["mask_active"])
-        self.assertTrue(cards["seat_9"]["mask_active"])
-        self.assertEqual(cards["seat_9"]["reveal_calls"], 0)  # original game badge untouched
-
-        # 2. Repeated refresh: no duplicate ShowRevealRoleUI invocations
-        active2 = sync_cards(True)
-        self.assertEqual(active2, 6)
-        self.assertEqual(cards["seat_1"]["reveal_calls"], 1)
-        self.assertEqual(cards["seat_4"]["reveal_calls"], 1)
-
-        # 3. Disable toggle: restores p1..p4 to hidden, preserves p9 & p10 original game indicators
-        remaining = sync_cards(False)
-        self.assertEqual(remaining, 2)
-        self.assertFalse(cards["seat_1"]["mask_active"])
-        self.assertIsNone(cards["seat_1"]["sprite"])
-        self.assertFalse(cards["seat_4"]["mask_active"])
-        self.assertTrue(cards["seat_9"]["mask_active"])
-        self.assertTrue(cards["seat_10"]["mask_active"])
-
-        # 4. Re-enable then match ends: stale indicators removed cleanly
-        sync_cards(True)
-        sync_cards(True, match_ended=True)
-        self.assertEqual(len(tracked), 0)
-        self.assertFalse(cards["seat_1"]["mask_active"])
 
     def test_ads_real_state_never_conflates_policy_or_toggle_with_remove_ads(self):
         import os
@@ -802,88 +675,6 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
             ("Inactive", "SDK: Initialized | Ad Ready")
         )
 
-    def test_20_point_regression_10_player_fixture_death_timer_and_next_match(self):
-        import os
-        # Verify match-end keeps timer alive (restoreCardIndicatorsOnMatchEnd) and dead-player guard exists
-        with open(os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m"), "r", encoding="utf-8") as f:
-            csrc = f.read()
-        self.assertIn("if (self.liveSyncTimer) return;", csrc)
-        self.assertIn("restoreCardIndicatorsOnMatchEnd", csrc)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
-            bsrc = f.read()
-        self.assertIn('"pcPtr"', bsrc)
-        self.assertIn('"get_isDead"', bsrc)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
-            lsrc = f.read()
-        self.assertIn("clearAllCardIndicators", lsrc)
-
-        # 10-player fixture with 10 distinct GameRole.RoleCode values, plus roster/phase/death/next-match transitions
-        fixture_10 = {f"p{i}": i + 1 for i in range(1, 11)}  # RoleCodes 2..11
-        cards = {
-            f"seat_{i}": {
-                "alive": True,
-                "player_id": f"p{i}",
-                "is_dead": False,
-                "live_role_code": 2 if i in (9, 10) else 1,
-                "mask_active": (i in (9, 10)),
-                "sprite": "spr_2" if i in (9, 10) else None,
-                "orig_sprite": "spr_2" if i in (9, 10) else None,
-            }
-            for i in range(1, 11)
-        }
-        tracked = {}
-
-        def sync(enabled, match_id, phase, roster_keys):
-            if not enabled or phase in ("Lobby", "End") or not match_id:
-                for k, ent in list(tracked.items()):
-                    if not ent["orig_rev"] and not cards[k]["is_dead"]:
-                        cards[k]["mask_active"] = False
-                        cards[k]["sprite"] = ent["orig_sprite"]
-                tracked.clear()
-                return
-            for k in roster_keys:
-                c = cards[k]
-                if not c["alive"]:
-                    continue
-                target = c["live_role_code"] if c["live_role_code"] > 1 else fixture_10.get(c["player_id"], 0)
-                if target > 1:
-                    if k not in tracked:
-                        tracked[k] = {"orig_rev": c["mask_active"], "orig_sprite": c["sprite"], "role": 0}
-                    if not tracked[k]["orig_rev"]:
-                        c["sprite"] = f"spr_{target}"
-                        c["mask_active"] = True
-                        tracked[k]["role"] = target
-
-        # Enable in Day phase across all 10 cards
-        sync(True, "m1", "Day", list(cards.keys()))
-        self.assertTrue(all(cards[f"seat_{i}"]["mask_active"] for i in range(1, 11)))
-        self.assertEqual(cards["seat_3"]["sprite"], "spr_4")
-
-        # Phase transition (Day -> Voting) retains valid indicators
-        sync(True, "m1", "Voting", list(cards.keys()))
-        self.assertTrue(cards["seat_3"]["mask_active"])
-
-        # Player 3 dies (game reveals dead player's role); toggle OFF must NOT hide dead seat_3 or game-owned 9/10
-        cards["seat_3"]["is_dead"] = True
-        sync(False, "m1", "Voting", list(cards.keys()))
-        self.assertFalse(cards["seat_1"]["mask_active"])
-        self.assertTrue(cards["seat_3"]["mask_active"])
-        self.assertTrue(cards["seat_9"]["mask_active"])
-        self.assertTrue(cards["seat_10"]["mask_active"])
-
-        # Match 1 ends, Match 2 starts with new roster: no stale roles inherited
-        sync(True, "m1", "End", [])
-        self.assertEqual(len(tracked), 0)
-        cards["seat_3"]["is_dead"] = False
-        cards["seat_3"]["mask_active"] = False
-        fixture_10.clear()
-        fixture_10["p1"] = 18  # Detective in Match 2
-        sync(True, "m2", "Night", ["seat_1", "seat_2"])
-        self.assertEqual(cards["seat_1"]["sprite"], "spr_18")
-        self.assertFalse(cards["seat_2"]["mask_active"])
-
     def test_shared_bridge_states_and_non_latching_init(self):
         import os
         with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
@@ -899,16 +690,6 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
 
     def test_concurrency_and_lifecycle_race_guards(self):
         import os
-        with open(os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m"), "r", encoding="utf-8") as f:
-            csrc = f.read()
-        self.assertIn("liveSyncRequested", csrc)
-        self.assertIn("!strongSelf.liveSyncRequested", csrc)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "HiddenRolesManager.m"), "r", encoding="utf-8") as f:
-            msrc = f.read()
-        self.assertIn("isRefreshing", msrc)
-        self.assertIn("if (self.isRefreshing)", msrc)
-
         with open(os.path.join(self.ROOT_DIR, "Source", "AdsEntitlementService.m"), "r", encoding="utf-8") as f:
             asrc = f.read()
         self.assertIn("checkGeneration", asrc)
@@ -1319,8 +1100,6 @@ class TestMatchEntryCrashGuards(unittest.TestCase):
         self.assertIn("BOOL chatUiReadyForReload", bsrc)
         self.assertIn("_rectChatCanvas", bsrc)
         self.assertIn("_txtCheckTextSize", bsrc)
-        self.assertIn("if (cardStage < 3 || cardStage == 8 || cardStage == 10)", bsrc)
-        self.assertIn("_assetsManager", bsrc)
 
     def test_stage_guard_matrix_blocks_rolepick_and_allows_ingame(self):
         # Stage 1=Waiting, 2=RolePick, 3=Night, 4=EndNight, 5=Day, 6=Voting, 7=EndVoting, 8=End, 10=DelayEnd
@@ -1376,56 +1155,6 @@ class TestPrompt02MultiChannelChatAudit(unittest.TestCase):
         self.assertFalse(p.toggles[3])  # raw toggle stays False
         p.update_locked(2)
         self.assertFalse(p.is_enabled(3))
-
-
-class TestPrompt03ShowAllPlayerRolesAudit(unittest.TestCase):
-    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-
-    def test_role_code_enum_separation_from_gang_code_in_source(self):
-        import os
-        with open(os.path.join(self.ROOT_DIR, "Source", "HiddenRolesModels.m"), "r", encoding="utf-8") as f:
-            hsrc = f.read()
-        self.assertIn("+ (NSString *)roleNameForRoleCode:(int32_t)roleCode", hsrc)
-        self.assertIn('case 2: return @"Werewolf";', hsrc)
-        self.assertIn('case 5: return @"Seer";', hsrc)
-        self.assertIn('case 16: return @"Villager";', hsrc)
-        self.assertIn('case 51: return @"PumpkinJack";', hsrc)
-
-        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
-            bsrc = f.read()
-        self.assertIn("[HiddenRolePlayerRecord roleNameForRoleCode:roleCode]", bsrc)
-        self.assertIn('! [entry[@"playerId"] isEqualToString:pid]'.replace("! ", "!"), bsrc)
-        self.assertIn('pid = [NSString stringWithFormat:@"seat_%d", seatIdx];', bsrc)
-
-    def test_multi_player_fixture_association_roster_change_and_restore(self):
-        sim = HiddenRolesModelSimulator()
-        sim.begin_match_session("match-p03-1", "Day")
-        # 4 distinct players with distinct authorized roles (Player A is local Seer)
-        fixture_a = [
-            sim.validate_record({"player_id": "pA", "display_name": "Alice", "role_id": "seer", "role_display_name": "Seer", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": True, "status": "Verified"}, "match-p03-1", 1005.0),
-            sim.validate_record({"player_id": "pB", "display_name": "Bob", "role_id": "werewolf", "role_display_name": "Werewolf", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1005.0),
-            sim.validate_record({"player_id": "pC", "display_name": "Carol", "role_id": "villager", "role_display_name": "Villager", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1005.0),
-            sim.validate_record({"player_id": "pD", "display_name": "Dave", "role_id": "bodyguard", "role_display_name": "Bodyguard", "match_id": "match-p03-1", "timestamp": 1000.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1005.0),
-        ]
-        sim.upsert_records(fixture_a)
-        self.assertEqual(len(sim.records), 4)
-        roles_by_id = {r["player_id"]: r["role_id"] for r in sim.records}
-        # Local player role (seer) never overwrites remote players
-        self.assertEqual(roles_by_id, {"pA": "seer", "pB": "werewolf", "pC": "villager", "pD": "bodyguard"})
-
-        # Roster change (replace snapshot): pC & pD left, pE joined
-        sim.records = []
-        fixture_b = [
-            sim.validate_record({"player_id": "pA", "display_name": "Alice", "role_id": "seer", "role_display_name": "Seer", "match_id": "match-p03-1", "timestamp": 1010.0, "is_local_player": True, "status": "Verified"}, "match-p03-1", 1012.0),
-            sim.validate_record({"player_id": "pB", "display_name": "Bob", "role_id": "werewolf", "role_display_name": "Werewolf", "match_id": "match-p03-1", "timestamp": 1010.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1012.0),
-            sim.validate_record({"player_id": "pE", "display_name": "Eve", "role_id": "witch", "role_display_name": "Witch", "match_id": "match-p03-1", "timestamp": 1010.0, "is_local_player": False, "status": "Verified"}, "match-p03-1", 1012.0),
-        ]
-        sim.upsert_records(fixture_b)
-        self.assertEqual([r["player_id"] for r in sim.records], ["pA", "pB", "pE"])
-
-        # Match transition purges prior match records completely
-        sim.begin_match_session("match-p03-2", "RolePick")
-        self.assertEqual(len(sim.records), 0)
 
 
 class TestPrompt04ThrowItemAudit(unittest.TestCase):
@@ -1515,11 +1244,13 @@ class TestToolkitDebugSystem(unittest.TestCase):
 
         for mod_file in (
             "Il2CppRuntimeBridge.m", "MultiChannelChatManager.m",
-            "HiddenRolesManager.m", "MiscThrowItemController.m",
-            "AdsEntitlementService.m", "AdsControlLifecycle.m",
+            "MiscThrowItemController.m", "AdsEntitlementService.m", "AdsControlLifecycle.m",
         ):
             with open(os.path.join(self.ROOT_DIR, "Source", mod_file), "r", encoding="utf-8") as f:
                 self.assertIn("ToolkitDebugManager", f.read(), f"{mod_file} missing ToolkitDebugManager integration")
+
+        self.assertNotIn("HiddenRolesSectionView", psrc)
+        self.assertNotIn("ShowAllPlayerRolesController", mk)
 
     def test_ring_buffer_error_aggregation_debug_toggle_and_failure_codes(self):
         class DebugSim:

@@ -7,7 +7,6 @@ static NSString *const kAdsLauncherVisibleKey = @"com.heallios.adscontrol.launch
 static NSString *const kAdsLauncherSizeKey = @"com.heallios.adscontrol.launcherSize";
 static NSString *const kAdsMenuOpacityKey = @"com.heallios.adscontrol.menuOpacity";
 static NSString *const kAdsControlEnabledKey = @"com.heallios.adscontrol.adsControlEnabled";
-static NSString *const kAdsShowAllRolesKey = @"com.heallios.adscontrol.showAllPlayerRoles";
 
 @implementation AdsFloatingPositionStore
 
@@ -50,9 +49,6 @@ static NSString *const kAdsShowAllRolesKey = @"com.heallios.adscontrol.showAllPl
         }
         if ([defaults objectForKey:kAdsControlEnabledKey] == nil) {
             [defaults setBool:NO forKey:kAdsControlEnabledKey];
-        }
-        if ([defaults objectForKey:kAdsShowAllRolesKey] == nil) {
-            [defaults setBool:NO forKey:kAdsShowAllRolesKey];
         }
         [defaults synchronize];
     }
@@ -108,16 +104,6 @@ static NSString *const kAdsShowAllRolesKey = @"com.heallios.adscontrol.showAllPl
 - (void)setAdsControlEnabled:(BOOL)adsControlEnabled {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     [defaults setBool:adsControlEnabled forKey:kAdsControlEnabledKey];
-    [defaults synchronize];
-}
-
-- (BOOL)showAllPlayerRoles {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kAdsShowAllRolesKey];
-}
-
-- (void)setShowAllPlayerRoles:(BOOL)showAllPlayerRoles {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setBool:showAllPlayerRoles forKey:kAdsShowAllRolesKey];
     [defaults synchronize];
 }
 

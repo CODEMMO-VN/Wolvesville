@@ -46,7 +46,6 @@ static NSString *const kToolkitDebugModeEnabledKey = @"com.heallios.toolkit.debu
     return @[
         @"Runtime Bridge",
         @"Multi-Channel Chat",
-        @"Show All Player Roles",
         @"Spam Throw Item",
         @"Ads Control"
     ];

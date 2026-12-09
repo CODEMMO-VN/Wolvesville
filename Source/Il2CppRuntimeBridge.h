@@ -1,5 +1,4 @@
 #import <Foundation/Foundation.h>
-#import "HiddenRolesModels.h"
 #import "MiscModels.h"
 #import "MultiChannelChatModels.h"
 
@@ -17,18 +16,6 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
     Il2CppBridgeStateExecutionFailed,
     Il2CppBridgeStateExecutionConfirmed
 };
-
-@interface Il2CppLiveMatchSnapshot : NSObject
-@property (nonatomic, assign) BOOL il2cppLoaded;
-@property (nonatomic, assign) BOOL inMatch;
-@property (nonatomic, copy, nullable) NSString *matchId;
-@property (nonatomic, assign) HiddenRoleMatchState matchState;
-@property (nonatomic, copy) NSArray<HiddenRolePlayerRecord *> *players;
-@property (nonatomic, assign) BOOL localPlayerDead;
-@property (nonatomic, assign) BOOL localPlayerSilencerMuted;
-@property (nonatomic, assign) NSInteger voiceChannelJoined;
-@property (nonatomic, copy) NSString *diagnosticDetail;
-@end
 
 @interface Il2CppLiveAdsSnapshot : NSObject
 @property (nonatomic, assign) BOOL il2cppLoaded;
@@ -72,11 +59,7 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 
 + (instancetype)sharedBridge;
 + (NSString *)labelForBridgeState:(Il2CppBridgeState)state;
-- (Il2CppLiveMatchSnapshot *)captureLiveMatchSnapshot;
 - (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics;
-- (NSUInteger)applyPlayerCardRoleIndicatorsWithAuthorizedRoles:(NSDictionary<NSString *, NSNumber *> *)authorizedRoleCodesByPlayerId
-                                                 trackedCards:(NSMutableDictionary<NSString *, NSMutableDictionary *> *)trackedCards;
-- (void)clearTrackedPlayerCardRoleIndicators:(NSMutableDictionary<NSString *, NSMutableDictionary *> *)trackedCards;
 - (Il2CppThrowItemDiagnosticSnapshot *)inspectOrExecuteThrowItemWithEnabled:(BOOL)enabled
                                                             targetSeatIndex:(NSInteger)targetSeatIdx
                                                executeSingleAuthorizedThrow:(BOOL)executeThrow;

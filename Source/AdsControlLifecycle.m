@@ -6,10 +6,8 @@
 #import "AdsEntitlementService.h"
 #import "AdsStatusPresenter.h"
 #import "AdsDiagnosticLogger.h"
-#import "HiddenRolesManager.h"
 #import "MiscManager.h"
 #import "MultiChannelChatManager.h"
-#import "ShowAllPlayerRolesController.h"
 #import "ToolkitDebugManager.h"
 
 @interface AdsControlOverlayContainerView : UIView
@@ -42,7 +40,6 @@
 @property (nonatomic, strong) AdsControlSettings *settings;
 @property (nonatomic, strong) AdsEntitlementService *entitlementService;
 @property (nonatomic, strong) AdsStatusPresenter *statusPresenter;
-@property (nonatomic, strong) HiddenRolesManager *hiddenRolesManager;
 @property (nonatomic, strong) MiscManager *miscManager;
 @property (nonatomic, strong) MultiChannelChatManager *chatManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
@@ -101,7 +98,6 @@
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
     [self.miscManager stopActiveTestsForReason:@"Lifecycle Dealloc"];
     [self.chatManager clearSessionForReason:@"Lifecycle Dealloc"];
     [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Dealloc"];
@@ -137,9 +133,6 @@
         [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Foreground"];
         [self ensureOverlayAttached];
         [self.chatManager startLiveSyncIfNeeded];
-        if (self.hiddenRolesManager.showAllPlayerRoles) {
-            self.hiddenRolesManager.showAllPlayerRoles = YES;
-        }
     });
 }
 
@@ -147,7 +140,6 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.chatManager stopLiveSync];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
-        [[ShowAllPlayerRolesController sharedController] stopLiveSync];
         [[ToolkitDebugManager sharedManager] handleAppDidEnterBackground];
     });
 }
@@ -173,8 +165,6 @@
         self.entitlementService = [[AdsEntitlementService alloc] init];
         self.entitlementService.adsControlEnabled = self.settings.adsControlEnabled;
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
-        self.hiddenRolesManager = [HiddenRolesManager sharedManager];
-        self.hiddenRolesManager.showAllPlayerRoles = self.settings.showAllPlayerRoles;
         self.miscManager = [[MiscManager alloc] init];
         self.chatManager = [[MultiChannelChatManager alloc] init];
         [self.chatManager startLiveSyncIfNeeded];
@@ -219,12 +209,8 @@
     __weak typeof(self) weakSelf = self;
     AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds
                                                                       opacity:self.settings.menuOpacity
-                                                           hiddenRolesManager:self.hiddenRolesManager
                                                                   miscManager:self.miscManager
-                                                                  chatManager:self.chatManager
-                                                       onShowAllRolesChanged:^(BOOL enabled) {
-        weakSelf.settings.showAllPlayerRoles = enabled;
-    }];
+                                                                  chatManager:self.chatManager];
     self.activePanel = panel;
     panel.onCloseTapped = ^{ [weakSelf closePanel]; };
     panel.onMinimizeTapped = ^{

@@ -4,7 +4,6 @@
 @class AdsStatusPresenter;
 @class AdsControlSettings;
 @class AdsDiagnosticLogger;
-@class HiddenRolesManager;
 @class MiscManager;
 @class MultiChannelChatManager;
 
@@ -25,10 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithContainerBounds:(CGRect)bounds
                                 opacity:(CGFloat)opacity
-                     hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                             miscManager:(MiscManager *)miscManager
-                            chatManager:(MultiChannelChatManager *)chatManager
-                 onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged;
+                            chatManager:(MultiChannelChatManager *)chatManager;
 - (void)applyTheme;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
 - (void)dismissAnimatedWithCompletion:(nullable void (^)(void))completion;
