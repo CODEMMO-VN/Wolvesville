@@ -2,9 +2,9 @@
 
 **Target Game:** Wolvesville (`com.Heallios.WerewolvesVoiceOnline`, v`5.40.1196`, ARM64 `UnityFramework` UUID `C7D3AED6-EC35-31EC-B0A9-D8678A884E79`, IL2CPP Metadata v31)  
 **Baseline Commit:** `5f4b974b1132c41a10336e31d66c420c1d6bf412`  
-**Implementation Commit:** `70efd339ea4f8308d58d5576069b44d9696562de` (`main`)  
-**CI Build ID:** GitHub Actions Run `48253353815` (`completed` / `success`)  
-**CI Artifact ID:** `16258489411` (`AdsControl-iOS-ARM64-Theos`, `310,405` bytes)  
+**Implementation Commit:** `1aad050fdc3ca50d67f34f65059b9fc8552b5235` (`main`, post-forensic audit)  
+**CI Build ID:** GitHub Actions Run `48254219387` (`completed` / `success`)  
+**CI Artifact ID:** `16260661160` (`AdsControl-iOS-ARM64-Theos`, `312,506` bytes)  
 
 ---
 
@@ -101,8 +101,8 @@ The implementation is modular and keeps all business logic out of `AdsControlPan
 | Check | Status | Details |
 |---|---|---|
 | **Static Audit** (`python Tests/static_audit.py`) | `VERIFIED_STATIC` | `STATIC_AUDIT files=64 checks=285 errors=0` |
-| **Unit & Regression Tests** (`python Tests/test_adscontrol_logic.py`) | `VERIFIED_TEST` | `Ran 42 tests in 0.031s — OK` (includes all 22 Multi-Channel Chat scenarios: combinations, rapid toggling, identical-text cross-channel isolation, burst arrival, reconnect dedup, match reset, invalid channel/unauthorized rejection, 2,000-message perf, and source wiring) |
-| **ARM64 CI Build** (`.github/workflows/build-ios-adscontrol.yml`) | `VERIFIED_STATIC` | Commit `70efd33`, Run `48253353815` (`success`), Artifact `16258489411` (`AdsControl-iOS-ARM64-Theos`, `310,405` bytes) |
+| **Unit & Regression Tests** (`python Tests/test_adscontrol_logic.py`) | `VERIFIED_TEST` | `Ran 46 tests in 0.026s — OK` (includes 22 Multi-Channel Chat scenarios + 4 forensic audit tests) |
+| **ARM64 CI Build** (`.github/workflows/build-ios-adscontrol.yml`) | `VERIFIED_STATIC` | Commit `1aad050`, Run `48254219387` (`success`), Artifact `16260661160` (`AdsControl-iOS-ARM64-Theos`, `312,506` bytes) |
 | **Live Device / In-Game Verification** | `NO_AUTHORIZED_DATA` | Not yet executed on physical iPhone in an active authorized Wolvesville match |
 
 ---
