@@ -6,6 +6,7 @@
 @class AdsDiagnosticLogger;
 @class HiddenRolesManager;
 @class MiscManager;
+@class MultiChannelChatManager;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -26,6 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
                                 opacity:(CGFloat)opacity
                      hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                             miscManager:(MiscManager *)miscManager
+                            chatManager:(MultiChannelChatManager *)chatManager
                  onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged;
 - (void)applyTheme;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;

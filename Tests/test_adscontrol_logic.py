@@ -915,5 +915,208 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
         self.assertIn("strongSelf.checkGeneration != activeGen", asrc)
 
 
+class MultiChannelPolicySim:
+    PUBLIC = 2      # Village
+    WEREWOLVES = 3  # Werewolf
+    IN_JAIL = 4     # Jailor
+    IN_BED = 5      # Moon Lady
+    HELL = 6        # Hell
+
+    def __init__(self):
+        self.toggles = {
+            self.PUBLIC: True,
+            self.WEREWOLVES: False,
+            self.IN_JAIL: False,
+            self.IN_BED: False,
+            self.HELL: False,
+        }
+
+    def is_enabled(self, ch):
+        if ch in (1, 7):  # None / pwf system rows follow Village main chat
+            return self.toggles[self.PUBLIC]
+        return self.toggles.get(ch, False)
+
+    def set_channel(self, ch, val):
+        if ch in self.toggles:
+            self.toggles[ch] = bool(val)
+
+    def set_all(self, val):
+        for k in list(self.toggles.keys()):
+            self.toggles[k] = bool(val)
+
+
+class MultiChannelRepoSim:
+    def __init__(self):
+        self.messages = []
+        self.seen = set()
+        self.counts = {}
+
+    def reset(self):
+        self.messages.clear()
+        self.seen.clear()
+        self.counts.clear()
+
+    def make_key(self, msg):
+        if msg.get("id"):
+            return f"id:{msg['id']}|ch:{msg['chanel']}"
+        return f"ch:{msg['chanel']}|seat:{msg['seatIdx']}|ts:{msg['timestamp']}|type:{msg.get('typeChatLog', 2)}|txt:{msg['message']}"
+
+    def ingest(self, msg):
+        if not msg.get("authorized", True):
+            return False
+        ch = msg.get("chanel")
+        if ch not in (1, 2, 3, 4, 5, 6, 7):
+            return False
+        key = self.make_key(msg)
+        if key in self.seen:
+            return False
+        self.seen.add(key)
+        ts = msg.get("timestamp", 0)
+        idx = len(self.messages)
+        while idx > 0 and self.messages[idx - 1]["timestamp"] > ts:
+            idx -= 1
+        self.messages.insert(idx, dict(msg))  # preserve original source fields
+        self.counts[ch] = self.counts.get(ch, 0) + 1
+        return True
+
+    def filtered(self, policy):
+        return [m for m in self.messages if policy.is_enabled(m["chanel"])]
+
+
+class TestMultiChannelChatViewer(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def _sample_messages(self):
+        return [
+            {"id": "m1", "seatIdx": 1, "chanel": 2, "timestamp": 100, "message": "hello village"},
+            {"id": "m2", "seatIdx": 2, "chanel": 3, "timestamp": 110, "message": "bite 5"},
+            {"id": "m3", "seatIdx": 3, "chanel": 4, "timestamp": 120, "message": "who are you"},
+            {"id": "m4", "seatIdx": 4, "chanel": 5, "timestamp": 130, "message": "good night"},
+            {"id": "m5", "seatIdx": 5, "chanel": 6, "timestamp": 140, "message": "rip"},
+        ]
+
+    def test_01_to_06_channel_combinations(self):
+        repo = MultiChannelRepoSim()
+        for m in self._sample_messages():
+            repo.ingest(m)
+        p = MultiChannelPolicySim()
+
+        # 1. Default: Village ON, others OFF
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2])
+        # 2. Village + Werewolf
+        p.set_channel(3, True)
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3])
+        # 3. Village + Jailor
+        p.set_channel(3, False)
+        p.set_channel(4, True)
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 4])
+        # 4. Village + Moon Lady
+        p.set_channel(4, False)
+        p.set_channel(5, True)
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 5])
+        # 5. Village + Hell
+        p.set_channel(5, False)
+        p.set_channel(6, True)
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 6])
+        # 6. All 5 ON
+        p.set_all(True)
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3, 4, 5, 6])
+
+    def test_07_to_14_toggle_and_live_arrival_edge_cases(self):
+        repo = MultiChannelRepoSim()
+        p = MultiChannelPolicySim()
+        # 9 & 10: incoming enabled vs disabled channel
+        repo.ingest({"id": "a1", "seatIdx": 1, "chanel": 2, "timestamp": 10, "message": "v1"})
+        repo.ingest({"id": "a2", "seatIdx": 2, "chanel": 3, "timestamp": 20, "message": "w1"})
+        self.assertEqual([m["id"] for m in repo.filtered(p)], ["a1"])
+
+        # 7 & 8: rapid toggle off/on preserves source & order without duplication
+        for _ in range(5):
+            p.set_channel(3, True)
+            self.assertEqual([m["id"] for m in repo.filtered(p)], ["a1", "a2"])
+            p.set_channel(3, False)
+            self.assertEqual([m["id"] for m in repo.filtered(p)], ["a1"])
+
+        # 11: two messages with identical text in different channels stay distinct
+        repo.ingest({"id": "same1", "seatIdx": 1, "chanel": 2, "timestamp": 30, "message": "trust me"})
+        repo.ingest({"id": "same2", "seatIdx": 1, "chanel": 3, "timestamp": 31, "message": "trust me"})
+        p.set_all(True)
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3, 2, 3])
+
+        # 12, 13, 14: burst arrival while toggling and menu closed
+        for i in range(10):
+            repo.ingest({"id": f"b{i}", "seatIdx": 2, "chanel": 6, "timestamp": 40 + i, "message": f"hell {i}"})
+        p.set_channel(6, False)
+        self.assertNotIn(6, [m["chanel"] for m in repo.filtered(p)])
+        p.set_channel(6, True)
+        self.assertEqual(len([m for m in repo.filtered(p) if m["chanel"] == 6]), 10)
+
+    def test_15_to_22_reconnect_match_lifecycle_validation_and_perf(self):
+        import time
+        repo = MultiChannelRepoSim()
+        p = MultiChannelPolicySim()
+        p.set_all(True)
+
+        # 15 & 18: Reconnect recovery replays same messages -> zero duplicates
+        orig = self._sample_messages()
+        for m in orig:
+            self.assertTrue(repo.ingest(m))
+        for m in orig:
+            self.assertFalse(repo.ingest(m))
+        self.assertEqual(len(repo.messages), 5)
+
+        # 19 & 20: invalid channel id & unauthorized data rejected; missing channel reports 0
+        self.assertFalse(repo.ingest({"id": "bad1", "seatIdx": 1, "chanel": 99, "timestamp": 200, "message": "x"}))
+        self.assertFalse(repo.ingest({"id": "bad2", "seatIdx": 1, "chanel": 3, "timestamp": 201, "message": "x", "authorized": False}))
+        self.assertEqual(repo.counts.get(99, 0), 0)
+
+        # 16 & 17: end match -> reset -> new match clean
+        repo.reset()
+        self.assertEqual(len(repo.messages), 0)
+        repo.ingest({"id": "n1", "seatIdx": 1, "chanel": 2, "timestamp": 300, "message": "new match"})
+        self.assertEqual([m["id"] for m in repo.filtered(p)], ["n1"])
+
+        # 21: original Village chat preserved when system row (chanel=1) arrives
+        repo.ingest({"id": "sys1", "seatIdx": -1, "chanel": 1, "timestamp": 301, "message": "Day 1", "typeChatLog": 6})
+        p.set_all(False)
+        p.set_channel(2, True)
+        self.assertEqual([m["id"] for m in repo.filtered(p)], ["n1", "sys1"])
+
+        # 22: performance with long history (2,000 messages)
+        repo.reset()
+        t0 = time.perf_counter()
+        for i in range(2000):
+            repo.ingest({"id": f"p{i}", "seatIdx": (i % 12) + 1, "chanel": 2 + (i % 5), "timestamp": 1000 + i, "message": "msg"})
+        res = repo.filtered(p)
+        elapsed = time.perf_counter() - t0
+        self.assertEqual(len(res), 400)
+        self.assertLess(elapsed, 0.5)
+
+    def test_source_wiring_and_no_logic_in_panel(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.h"), "r", encoding="utf-8") as f:
+            mh = f.read()
+        for enum_val in ("MultiChannelChatChannelPublic = 2", "MultiChannelChatChannelWerewolves = 3",
+                         "MultiChannelChatChannelInJail = 4", "MultiChannelChatChannelInBed = 5",
+                         "MultiChannelChatChannelHell = 6"):
+            self.assertIn(enum_val, mh)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatSectionView.m"), "r", encoding="utf-8") as f:
+            sv = f.read()
+        self.assertIn("Channel Type:", sv)
+        self.assertIn("All ON", sv)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlPanel.m"), "r", encoding="utf-8") as f:
+            pm = f.read()
+        self.assertIn("MultiChannelChatSectionView", pm)
+        self.assertNotIn("InGameChatLogController", pm)  # Panel stays UI-only
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bm = f.read()
+        self.assertIn("InGameChatLogController", bm)
+        self.assertIn("_lsMessageViewData", bm)
+        self.assertIn("il2cpp_gchandle_new", bm)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

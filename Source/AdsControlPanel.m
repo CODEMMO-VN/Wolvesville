@@ -7,6 +7,8 @@
 #import "HiddenRolesSectionView.h"
 #import "MiscManager.h"
 #import "MiscSectionView.h"
+#import "MultiChannelChatManager.h"
+#import "MultiChannelChatSectionView.h"
 #import "AdsLogoData.h"
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate>
@@ -56,6 +58,7 @@
 // Modular TEST tab subviews (no business logic in AdsControlPanel)
 @property (nonatomic, strong) HiddenRolesSectionView *hiddenRolesView;
 @property (nonatomic, strong) MiscSectionView *miscView;
+@property (nonatomic, strong) MultiChannelChatSectionView *multiChannelChatView;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
 @end
@@ -66,6 +69,7 @@
                                 opacity:(CGFloat)opacity
                      hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                             miscManager:(MiscManager *)miscManager
+                            chatManager:(MultiChannelChatManager *)chatManager
                  onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
     CGFloat width = MIN(308.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
     CGFloat height = MIN(356.0, MAX(220.0, CGRectGetHeight(bounds) - 24.0));
@@ -89,6 +93,7 @@
                             height:height
                 hiddenRolesManager:hiddenRolesManager
                        miscManager:miscManager
+                       chatManager:chatManager
              onShowAllRolesChanged:onShowAllRolesChanged];
         [self applyTheme];
     }
@@ -99,6 +104,7 @@
                       height:(CGFloat)height
           hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                  miscManager:(MiscManager *)miscManager
+                 chatManager:(MultiChannelChatManager *)chatManager
        onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 42.0)];
     UIPanGestureRecognizer *drag = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleHeaderPan:)];
@@ -150,6 +156,7 @@
                              pad:pad
               hiddenRolesManager:hiddenRolesManager
                      miscManager:miscManager
+                     chatManager:chatManager
            onShowAllRolesChanged:onShowAllRolesChanged];
     [self showTabIndex:0];
 }
@@ -298,27 +305,37 @@
                            pad:(CGFloat)pad
             hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                    miscManager:(MiscManager *)miscManager
+                   chatManager:(MultiChannelChatManager *)chatManager
          onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 266.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 492.0)];
 
     _hiddenRolesView = [[HiddenRolesSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 74.0)
                                                              manager:hiddenRolesManager];
     _hiddenRolesView.onShowAllToggled = onShowAllRolesChanged;
     __weak typeof(self) weakSelf = self;
     __weak MiscManager *weakMisc = miscManager;
+    __weak MultiChannelChatManager *weakChat = chatManager;
     hiddenRolesManager.onMatchEnded = ^{
         [weakMisc stopActiveTestsForReason:@"Match Ended"];
+        [weakChat clearSessionForReason:@"Match Ended"];
         [weakSelf.miscView render];
+        [weakSelf.multiChannelChatView render];
     };
     _hiddenRolesView.onSessionCleared = ^{
         [weakMisc stopActiveTestsForReason:@"Session Cleared"];
+        [weakChat clearSessionForReason:@"Session Cleared"];
         [weakSelf.miscView render];
+        [weakSelf.multiChannelChatView render];
     };
     [_testPage addSubview:_hiddenRolesView];
 
     _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 84.0, cardW, 170.0)
                                                manager:miscManager];
     [_testPage addSubview:_miscView];
+
+    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 260.0, cardW, 218.0)
+                                                                       manager:chatManager];
+    [_testPage addSubview:_multiChannelChatView];
 
     [_bodyScrollView addSubview:_testPage];
 }
@@ -366,6 +383,7 @@
 
     [self.hiddenRolesView applyTheme];
     [self.miscView applyTheme];
+    [self.multiChannelChatView applyTheme];
 }
 
 - (void)styleSwitch:(UISwitch *)sw {
@@ -392,8 +410,9 @@
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
     else if (idx == 4) {
-        contentH = 622.0;
+        contentH = 492.0;
         [self.hiddenRolesView refreshIfEnabled];
+        [self.multiChannelChatView render];
     }
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
@@ -476,6 +495,7 @@
     self.logsTextView.text = [logger formattedLogs];
     [self.hiddenRolesView render];
     [self.miscView render];
+    [self.multiChannelChatView render];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {
