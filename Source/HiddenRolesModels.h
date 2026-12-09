@@ -39,6 +39,7 @@ typedef NS_ENUM(NSInteger, HiddenRoleMatchState) {
 + (NSString *)labelForVerificationStatus:(HiddenRoleVerificationStatus)status;
 + (NSString *)labelForMatchState:(HiddenRoleMatchState)state;
 + (NSString *)roleNameForGangCodeValue:(id _Nullable)gangCodeValue;
++ (NSString *)roleNameForRoleCode:(int32_t)roleCode;
 
 @end
 

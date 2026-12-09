@@ -509,7 +509,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             }
 
             int32_t roleCode = [strongSelf readInt32Field:"roleCode" onObject:pd ofClass:pdClass fallback:0];
-            NSString *roleName = [HiddenRolePlayerRecord roleNameForGangCodeValue:@(roleCode)];
+            NSString *roleName = [HiddenRolePlayerRecord roleNameForRoleCode:roleCode];
 
             HiddenRolePlayerRecord *rec = [[HiddenRolePlayerRecord alloc] init];
             rec.playerId = pid;
@@ -745,8 +745,15 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             return;
         }
         int32_t cardStage = inGameObj ? [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0] : 0;
-        if (cardStage < 3 || cardStage == 8 || cardStage == 10) {
-            // Defer card UI mutation during Waiting(1) / RolePick(2) / End(8,10) so Unity scene objects finish initializing
+        if (cardStage == 8 || cardStage == 10) {
+            for (NSDictionary *entry in trackedCards.allValues) {
+                [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+            }
+            [trackedCards removeAllObjects];
+            return;
+        }
+        if (cardStage < 3) {
+            // Defer card UI mutation during Waiting(1) / RolePick(2) so Unity scene objects finish initializing
             return;
         }
 
@@ -805,7 +812,11 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             if (!imgObj || ![strongSelf isUnityObjectAlive:imgObj] || !assetsMgrObj) continue;
 
             Il2CppObject *pd = [strongSelf readObjectField:"playerData" onObject:pc ofClass:pcClass];
+            int32_t seatIdx = [strongSelf readInt32Field:"SeatIndex" onObject:pc ofClass:pcClass fallback:(int32_t)(i + 1)];
             NSString *pid = [strongSelf readStringField:"id" onObject:pd ofClass:pdClass];
+            if (pid.length == 0) {
+                pid = [NSString stringWithFormat:@"seat_%d", seatIdx];
+            }
             int32_t liveRoleCode = pd ? [strongSelf readInt32Field:"roleCode" onObject:pd ofClass:pdClass fallback:0] : 0;
 
             int32_t targetRoleCode = 0;
@@ -817,12 +828,19 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 
             BOOL currentlyActive = [strongSelf invokeBoolMethod:"get_activeSelf" onObject:maskObj ofClass:goClass fallback:NO];
             NSMutableDictionary *entry = trackedCards[key];
+            if (entry && (![entry[@"playerId"] isEqualToString:pid] || [entry[@"pcPtr"] pointerValue] != pc)) {
+                [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+                [trackedCards removeObjectForKey:key];
+                entry = nil;
+            }
 
             if (targetRoleCode > 1) {
                 if (!entry) {
                     if (currentlyActive) {
                         entry = [@{
                             @"originallyRevealed": @YES,
+                            @"playerId": pid,
+                            @"pcPtr": [NSValue valueWithPointer:pc],
                             @"roleCode": @(targetRoleCode)
                         } mutableCopy];
                     } else {
@@ -831,6 +849,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
                             : NULL;
                         entry = [@{
                             @"originallyRevealed": @NO,
+                            @"playerId": pid,
                             @"roleCode": @(0),
                             @"pcPtr": [NSValue valueWithPointer:pc],
                             @"maskPtr": [NSValue valueWithPointer:maskObj],

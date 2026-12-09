@@ -1378,5 +1378,54 @@ class TestPrompt02MultiChannelChatAudit(unittest.TestCase):
         self.assertFalse(p.is_enabled(3))
 
 
+class TestPrompt03ShowAllPlayerRolesAudit(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_role_code_enum_separation_from_gang_code_in_source(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "HiddenRolesModels.m"), "r", encoding="utf-8") as f:
+            hsrc = f.read()
+        self.assertIn("+ (NSString *)roleNameForRoleCode:(int32_t)roleCode", hsrc)
+        self.assertIn('case 2: return @"Werewolf";', hsrc)
+        self.assertIn('case 5: return @"Seer";', hsrc)
+        self.assertIn('case 16: return @"Villager";', hsrc)
+        self.assertIn('case 51: return @"PumpkinJack";', hsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn("[HiddenRolePlayerRecord roleNameForRoleCode:roleCode]", bsrc)
+        self.assertIn('! [entry[@"playerId"] isEqualToString:pid]'.replace("! ", "!"), bsrc)
+        self.assertIn('pid = [NSString stringWithFormat:@"seat_%d", seatIdx];', bsrc)
+
+    def test_multi_player_fixture_association_roster_change_and_restore(self):
+        sim = HiddenRolesModelSimulator()
+        sim.begin_match_session("match-p03-1", "Day")
+        # 4 distinct players with distinct authorized roles (Player A is local Seer)
+        fixture_a = [
+            {"playerId": "pA", "displayName": "Alice", "roleId": "seer", "roleDisplayName": "Seer", "isLocalPlayer": True, "status": "VERIFIED"},
+            {"playerId": "pB", "displayName": "Bob", "roleId": "werewolf", "roleDisplayName": "Werewolf", "isLocalPlayer": False, "status": "VERIFIED"},
+            {"playerId": "pC", "displayName": "Carol", "roleId": "villager", "roleDisplayName": "Villager", "isLocalPlayer": False, "status": "VERIFIED"},
+            {"playerId": "pD", "displayName": "Dave", "roleId": "bodyguard", "roleDisplayName": "Bodyguard", "isLocalPlayer": False, "status": "VERIFIED"},
+        ]
+        sim.replace_records(fixture_a, "match-p03-1")
+        self.assertEqual(len(sim.records), 4)
+        roles_by_id = {r["playerId"]: r["roleId"] for r in sim.records}
+        # Local player role (seer) never overwrites remote players
+        self.assertEqual(roles_by_id, {"pA": "seer", "pB": "werewolf", "pC": "villager", "pD": "bodyguard"})
+
+        # Roster change: pC replaced by pE, pD left
+        fixture_b = [
+            {"playerId": "pA", "displayName": "Alice", "roleId": "seer", "roleDisplayName": "Seer", "isLocalPlayer": True, "status": "VERIFIED"},
+            {"playerId": "pB", "displayName": "Bob", "roleId": "werewolf", "roleDisplayName": "Werewolf", "isLocalPlayer": False, "status": "VERIFIED"},
+            {"playerId": "pE", "displayName": "Eve", "roleId": "witch", "roleDisplayName": "Witch", "isLocalPlayer": False, "status": "VERIFIED"},
+        ]
+        sim.replace_records(fixture_b, "match-p03-1")
+        self.assertEqual([r["playerId"] for r in sim.records], ["pA", "pB", "pE"])
+
+        # Match transition purges prior match records completely
+        sim.begin_match_session("match-p03-2", "RolePick")
+        self.assertEqual(len(sim.records), 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
