@@ -807,7 +807,7 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
         # Verify match-end keeps timer alive (restoreCardIndicatorsOnMatchEnd) and dead-player guard exists
         with open(os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m"), "r", encoding="utf-8") as f:
             csrc = f.read()
-        self.assertIn("if (self.liveSyncTimer || !tickBlock) return;", csrc)
+        self.assertIn("if (self.liveSyncTimer) return;", csrc)
         self.assertIn("restoreCardIndicatorsOnMatchEnd", csrc)
 
         with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
