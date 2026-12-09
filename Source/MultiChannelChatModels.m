@@ -125,7 +125,11 @@
         case MultiChannelChatChannelInJail: return self.jailorEnabled;
         case MultiChannelChatChannelInBed: return self.moonLadyEnabled;
         case MultiChannelChatChannelHell: return self.hellEnabled;
-        default: return NO;
+        case MultiChannelChatChannelNone:
+        case MultiChannelChatChannelPwf:
+        default:
+            // Do not misclassify None (1) or pwf (7) as one of the 5 user channels
+            return NO;
     }
 }
 
