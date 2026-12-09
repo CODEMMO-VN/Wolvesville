@@ -4,6 +4,19 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
+    Il2CppBridgeStateNotInitialized = 0,
+    Il2CppBridgeStateWaitingForIl2Cpp,
+    Il2CppBridgeStateClassNotFound,
+    Il2CppBridgeStateMethodNotFound,
+    Il2CppBridgeStateFieldNotFound,
+    Il2CppBridgeStateSignatureMismatch,
+    Il2CppBridgeStateInvalidObject,
+    Il2CppBridgeStateRuntimeReady,
+    Il2CppBridgeStateExecutionFailed,
+    Il2CppBridgeStateExecutionConfirmed
+};
+
 @interface Il2CppLiveMatchSnapshot : NSObject
 @property (nonatomic, assign) BOOL il2cppLoaded;
 @property (nonatomic, assign) BOOL inMatch;
@@ -42,7 +55,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface Il2CppRuntimeBridge : NSObject
 
+@property (nonatomic, assign, readonly) Il2CppBridgeState lastBridgeState;
+
 + (instancetype)sharedBridge;
++ (NSString *)labelForBridgeState:(Il2CppBridgeState)state;
 - (Il2CppLiveMatchSnapshot *)captureLiveMatchSnapshot;
 - (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics;
 - (NSUInteger)applyPlayerCardRoleIndicatorsWithAuthorizedRoles:(NSDictionary<NSString *, NSNumber *> *)authorizedRoleCodesByPlayerId

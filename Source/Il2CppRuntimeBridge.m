@@ -51,6 +51,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
 @interface Il2CppRuntimeBridge ()
 @property (nonatomic, assign) BOOL resolved;
 @property (nonatomic, assign) BOOL available;
+@property (nonatomic, assign, readwrite) Il2CppBridgeState lastBridgeState;
 @property (nonatomic, assign) fn_il2cpp_domain_get p_domain_get;
 @property (nonatomic, assign) fn_il2cpp_domain_get_assemblies p_domain_get_assemblies;
 @property (nonatomic, assign) fn_il2cpp_assembly_get_image p_assembly_get_image;
@@ -88,11 +89,27 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
     return instance;
 }
 
-- (BOOL)ensureResolved {
-    if (self.resolved) {
-        return self.available;
++ (NSString *)labelForBridgeState:(Il2CppBridgeState)state {
+    switch (state) {
+        case Il2CppBridgeStateWaitingForIl2Cpp: return @"WAITING_FOR_IL2CPP";
+        case Il2CppBridgeStateClassNotFound: return @"CLASS_NOT_FOUND";
+        case Il2CppBridgeStateMethodNotFound: return @"METHOD_NOT_FOUND";
+        case Il2CppBridgeStateFieldNotFound: return @"FIELD_NOT_FOUND";
+        case Il2CppBridgeStateSignatureMismatch: return @"SIGNATURE_MISMATCH";
+        case Il2CppBridgeStateInvalidObject: return @"INVALID_OBJECT";
+        case Il2CppBridgeStateRuntimeReady: return @"RUNTIME_READY";
+        case Il2CppBridgeStateExecutionFailed: return @"EXECUTION_FAILED";
+        case Il2CppBridgeStateExecutionConfirmed: return @"EXECUTION_CONFIRMED";
+        case Il2CppBridgeStateNotInitialized:
+        default: return @"NOT_INITIALIZED";
     }
-    self.resolved = YES;
+}
+
+- (BOOL)ensureResolved {
+    if (self.resolved && self.available && self.p_domain_get && self.p_domain_get() != NULL) {
+        self.lastBridgeState = Il2CppBridgeStateRuntimeReady;
+        return YES;
+    }
 
     void *handle = RTLD_DEFAULT;
     if (!dlsym(handle, "il2cpp_domain_get")) {
@@ -130,22 +147,26 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
     self.p_method_is_generic = (fn_il2cpp_method_is_generic)dlsym(handle, "il2cpp_method_is_generic");
     self.p_class_from_type = (fn_il2cpp_class_from_type)dlsym(handle, "il2cpp_class_from_type");
 
-    self.available = (self.p_domain_get &&
-                      self.p_domain_get_assemblies &&
-                      self.p_assembly_get_image &&
-                      self.p_class_from_name &&
-                      self.p_class_get_type &&
-                      self.p_type_get_object &&
-                      self.p_class_get_field_from_name &&
-                      self.p_field_get_value &&
-                      self.p_class_get_method_from_name &&
-                      self.p_runtime_invoke &&
-                      self.p_object_unbox &&
-                      self.p_string_chars &&
-                      self.p_string_length &&
-                      self.p_array_length &&
-                      self.p_object_get_class);
-    return self.available;
+    BOOL hasSymbols = (self.p_domain_get &&
+                       self.p_domain_get_assemblies &&
+                       self.p_assembly_get_image &&
+                       self.p_class_from_name &&
+                       self.p_class_get_type &&
+                       self.p_type_get_object &&
+                       self.p_class_get_field_from_name &&
+                       self.p_field_get_value &&
+                       self.p_class_get_method_from_name &&
+                       self.p_runtime_invoke &&
+                       self.p_object_unbox &&
+                       self.p_string_chars &&
+                       self.p_string_length &&
+                       self.p_array_length &&
+                       self.p_object_get_class);
+    BOOL domainReady = (hasSymbols && self.p_domain_get() != NULL);
+    self.available = domainReady;
+    self.resolved = domainReady;
+    self.lastBridgeState = domainReady ? Il2CppBridgeStateRuntimeReady : Il2CppBridgeStateWaitingForIl2Cpp;
+    return domainReady;
 }
 
 - (Il2CppClass *)findClassNamespace:(const char *)ns name:(const char *)name {
@@ -834,6 +855,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
         Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
         Il2CppClass *itemClass = [strongSelf findClassNamespace:"" name:"ItemThrow"];
         if (!portalClass || !inGameClass || !pcClass || !itemClass) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateClassNotFound;
             snap.diagnosticCode = ThrowItemDiagClassNotResolved;
             snap.diagnosticDetail = @"CLASS_NOT_RESOLVED: Missing RealTimeManagerPortal/InGameDataAdmin/PlayerController/ItemThrow";
             return;
@@ -841,8 +863,16 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
 
         const MethodInfo *sendThrowMethod = strongSelf.p_class_get_method_from_name(portalClass, "SendThrowItem", 4);
         if (!sendThrowMethod) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateMethodNotFound;
             snap.diagnosticCode = ThrowItemDiagMethodNotResolved;
             snap.diagnosticDetail = @"METHOD_NOT_RESOLVED: RealTimeManagerPortal.SendThrowItem(4) missing";
+            return;
+        }
+        if (strongSelf.p_method_get_param_count && strongSelf.p_method_is_generic &&
+            (strongSelf.p_method_is_generic(sendThrowMethod) || strongSelf.p_method_get_param_count(sendThrowMethod) != 4)) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateSignatureMismatch;
+            snap.diagnosticCode = ThrowItemDiagMethodNotResolved;
+            snap.diagnosticDetail = @"SIGNATURE_MISMATCH: SendThrowItem expected non-generic 4-arg signature";
             return;
         }
 
@@ -852,6 +882,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
         FieldInfo *seatField = strongSelf.p_class_get_field_from_name(pcClass, "SeatIndex");
         FieldInfo *idField = strongSelf.p_class_get_field_from_name(itemClass, "item_id");
         if (!itemField || !mineField || !rosterField || !seatField || !idField) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateFieldNotFound;
             snap.diagnosticCode = ThrowItemDiagFieldNotResolved;
             snap.diagnosticDetail = @"FIELD_NOT_RESOLVED: Required ThrowItem/Match field missing";
             return;
@@ -864,6 +895,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
         }
         if (!portalObj || !inGameObj || ![strongSelf isUnityObjectAlive:inGameObj] ||
             [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateInvalidObject;
             snap.inMatch = NO;
             snap.diagnosticCode = ThrowItemDiagInvalidMatchState;
             snap.diagnosticDetail = @"INVALID_MATCH_STATE: Portal or InGameDataAdmin inactive";
@@ -950,14 +982,16 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
         Il2CppObject *exc = NULL;
         strongSelf.p_runtime_invoke(sendThrowMethod, portalObj, params, &exc);
         if (exc) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateExecutionFailed;
             snap.actionInvoked = NO;
             snap.diagnosticCode = ThrowItemDiagActionRejected;
             snap.diagnosticDetail = @"ACTION_REJECTED: SendThrowItem raised managed exception";
             return;
         }
+        strongSelf.lastBridgeState = Il2CppBridgeStateExecutionConfirmed;
         snap.actionInvoked = YES;
         snap.diagnosticCode = ThrowItemDiagActionSucceeded;
-        snap.diagnosticDetail = [NSString stringWithFormat:@"ACTION_SUCCEEDED: SendThrowItem(%d -> %d, %@, 1)",
+        snap.diagnosticDetail = [NSString stringWithFormat:@"EXECUTION_CONFIRMED (Client Dispatch): SendThrowItem(%d -> %d, %@, 1); awaiting ResponseThrowStuff",
                                  seatFromArg, seatToArg, itemId];
     }];
     return snap;

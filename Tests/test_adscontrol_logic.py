@@ -884,6 +884,19 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
         self.assertEqual(cards["seat_1"]["sprite"], "spr_18")
         self.assertFalse(cards["seat_2"]["mask_active"])
 
+    def test_shared_bridge_states_and_non_latching_init(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for state in (
+            "NOT_INITIALIZED", "WAITING_FOR_IL2CPP", "CLASS_NOT_FOUND",
+            "METHOD_NOT_FOUND", "FIELD_NOT_FOUND", "SIGNATURE_MISMATCH",
+            "INVALID_OBJECT", "RUNTIME_READY", "EXECUTION_FAILED", "EXECUTION_CONFIRMED"
+        ):
+            self.assertIn(state, bsrc)
+        self.assertIn("BOOL domainReady = (hasSymbols && self.p_domain_get() != NULL);", bsrc)
+        self.assertIn("self.resolved = domainReady;", bsrc)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
