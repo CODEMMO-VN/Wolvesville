@@ -1355,5 +1355,28 @@ class TestIl2CppRuntimeBridgeStateMachine(unittest.TestCase):
             self.assertIn(expected, bsrc)
 
 
+class TestPrompt02MultiChannelChatAudit(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_raw_toggle_persistence_separated_from_active_channel_lock(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
+            msrc = f.read()
+        self.assertIn("- (BOOL)rawToggleStateForChannel:", msrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatManager.m"), "r", encoding="utf-8") as f:
+            mgsrc = f.read()
+        self.assertIn("[self.policy rawToggleStateForChannel:ch]", mgsrc)
+
+        # Simulate: user in Werewolf (locked=3), raw toggle for Werewolf is still False
+        # When match ends / switches back to Village (locked=2), Werewolf returns to False
+        p = ActiveLockPolicySim()
+        p.update_locked(3)
+        self.assertTrue(p.is_enabled(3))
+        self.assertFalse(p.toggles[3])  # raw toggle stays False
+        p.update_locked(2)
+        self.assertFalse(p.is_enabled(3))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

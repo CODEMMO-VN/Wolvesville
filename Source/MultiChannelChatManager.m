@@ -51,7 +51,7 @@ static NSString *const kMultiChatPrefPrefix = @"AdsControl.MultiChannelChat.Ch";
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     for (NSNumber *chNum in [MultiChannelChatFilterPolicy supportedChannels]) {
         MultiChannelChatChannel ch = (MultiChannelChatChannel)[chNum integerValue];
-        [ud setBool:[self.policy isChannelEnabled:ch] forKey:[self defaultsKeyForChannel:ch]];
+        [ud setBool:[self.policy rawToggleStateForChannel:ch] forKey:[self defaultsKeyForChannel:ch]];
     }
     [ud synchronize];
 }

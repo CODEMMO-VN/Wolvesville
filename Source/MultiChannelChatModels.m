@@ -118,22 +118,22 @@
     }
 }
 
-- (BOOL)isChannelEnabled:(MultiChannelChatChannel)channel {
-    if ([self isChannelLocked:channel]) {
-        return YES;
-    }
+- (BOOL)rawToggleStateForChannel:(MultiChannelChatChannel)channel {
     switch (channel) {
         case MultiChannelChatChannelPublic: return self.villageEnabled;
         case MultiChannelChatChannelWerewolves: return self.werewolfEnabled;
         case MultiChannelChatChannelInJail: return self.jailorEnabled;
         case MultiChannelChatChannelInBed: return self.moonLadyEnabled;
         case MultiChannelChatChannelHell: return self.hellEnabled;
-        case MultiChannelChatChannelNone:
-        case MultiChannelChatChannelPwf:
-        default:
-            // Do not misclassify None (1) or pwf (7) as one of the 5 user channels
-            return NO;
+        default: return NO;
     }
+}
+
+- (BOOL)isChannelEnabled:(MultiChannelChatChannel)channel {
+    if ([self isChannelLocked:channel]) {
+        return YES;
+    }
+    return [self rawToggleStateForChannel:channel];
 }
 
 - (BOOL)shouldDisplayMessage:(MultiChannelChatMessage *)message {

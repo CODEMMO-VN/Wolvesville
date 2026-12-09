@@ -69,6 +69,7 @@ typedef NS_ENUM(NSInteger, MultiChannelChatDataStatus) {
 
 - (BOOL)isChannelLocked:(MultiChannelChatChannel)channel;
 - (void)updateLockedChannel:(MultiChannelChatChannel)channel;
+- (BOOL)rawToggleStateForChannel:(MultiChannelChatChannel)channel;
 - (BOOL)isChannelEnabled:(MultiChannelChatChannel)channel;
 - (BOOL)shouldDisplayMessage:(MultiChannelChatMessage *)message;
 - (void)setChannel:(MultiChannelChatChannel)channel enabled:(BOOL)enabled;
