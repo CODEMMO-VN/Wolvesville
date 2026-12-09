@@ -48,10 +48,17 @@
     NSString *formatted = [NSString stringWithFormat:@"[%@] match=%@ stage=%ld conn=%@ tid=%llu | %@",
                            eventCode, matchId, (long)stage, conn, (unsigned long long)tid, detail ?: @""];
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"F002" message:formatted];
+    BOOL isErr = [eventCode isEqualToString:@"OUT_HOME_ERROR"];
     [[ToolkitDebugManager sharedManager] recordModule:@"F002_OUT_TO_HOME"
-                                                event:eventCode
-                                                state:[F002OutToHomeModels labelForStatus:self.status]
-                                               detail:formatted];
+                                            component:@"F002OutToHomeManager"
+                                               method:@"logEventCode:"
+                                             category:@"F002"
+                                                 code:eventCode
+                                             severity:isErr ? ToolkitDiagnosticSeverityError : ToolkitDiagnosticSeverityInfo
+                                         runtimeState:[F002OutToHomeModels labelForStatus:self.status]
+                                           matchState:[NSString stringWithFormat:@"stage=%ld", (long)stage]
+                                               result:formatted
+                                         errorDetails:isErr ? detail : nil];
 }
 
 - (F002MatchSnapshot *)captureMatchState {

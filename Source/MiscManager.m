@@ -76,9 +76,15 @@
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"CURTAIN"
                                             message:enabled ? @"Remove First-Night Curtain = ON" : @"Remove First-Night Curtain = OFF"];
     [[ToolkitDebugManager sharedManager] recordModule:@"F001_CURTAIN"
-                                                event:@"Toggle"
-                                                state:enabled ? @"ON" : @"OFF"
-                                               detail:@"User updated First-Night Curtain toggle"];
+                                            component:@"MiscManager"
+                                               method:@"setRemoveFirstNightCurtainEnabled:"
+                                             category:@"CURTAIN"
+                                                 code:enabled ? @"CURTAIN_ON" : @"CURTAIN_OFF"
+                                             severity:ToolkitDiagnosticSeverityInfo
+                                         runtimeState:enabled ? @"ON" : @"OFF"
+                                           matchState:nil
+                                               result:enabled ? @"ENABLED" : @"DISABLED"
+                                         errorDetails:nil];
     if (enabled) {
         [self startCurtainWatcherIfNeeded];
         [self applyFirstNightCurtainRemovalIfNeeded];
@@ -104,9 +110,15 @@
     if (applied && hiddenCount > 0) {
         [[AdsDiagnosticLogger sharedLogger] logCategory:@"CURTAIN" message:self.curtainStatusDetail];
         [[ToolkitDebugManager sharedManager] recordModule:@"F001_CURTAIN"
-                                                    event:@"HideCurtainFirstNight"
-                                                    state:@"APPLIED"
-                                                   detail:self.curtainStatusDetail];
+                                                component:@"Il2CppRuntimeBridge"
+                                                   method:@"HideCurtainFirstNight"
+                                                 category:@"CURTAIN"
+                                                     code:@"CURTAIN_APPLIED"
+                                                 severity:ToolkitDiagnosticSeverityInfo
+                                             runtimeState:@"APPLIED"
+                                               matchState:@"Night(3)"
+                                                   result:self.curtainStatusDetail
+                                             errorDetails:nil];
     }
     return applied;
 }

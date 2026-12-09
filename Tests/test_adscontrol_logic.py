@@ -1383,7 +1383,7 @@ class TestF001CurtainRemoval(unittest.TestCase):
         with open(os.path.join(root_dir, "Source", "MiscManager.m"), "r", encoding="utf-8") as f:
             msrc = f.read()
         for token in ("setRemoveFirstNightCurtainEnabled:", "applyFirstNightCurtainRemovalIfNeeded",
-                      "stopCurtainWatcherForReason:", "F001_CURTAIN"):
+                      "stopCurtainWatcherForReason:", "F001_CURTAIN", "recordModule:@\"F001_CURTAIN\"\n                                            component:"):
             self.assertIn(token, msrc)
 
         with open(os.path.join(root_dir, "Source", "MiscSectionView.m"), "r", encoding="utf-8") as f:
