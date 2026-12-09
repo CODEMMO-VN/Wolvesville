@@ -1155,7 +1155,11 @@ class TestMultiChannelChatForensicAudit(unittest.TestCase):
         self.assertIn("trackedChatControllerPtr", bsrc)
         self.assertIn("trackedChatListPtr", bsrc)
         self.assertIn("if (oldTarget != rowObj)", bsrc)
-        self.assertIn("strongSelf.p_gchandle_free([existingHandle unsignedIntValue]);", bsrc)
+        self.assertIn("strongSelf.p_gchandle_free(existingVal);", bsrc)
+        self.assertIn("typedef uintptr_t (*fn_il2cpp_gchandle_new)", bsrc)
+        self.assertIn("unsignedLongLongValue", bsrc)
+        self.assertNotIn("uint32_t (*fn_il2cpp_gchandle_new)", bsrc)
+        self.assertNotIn("unsignedIntValue", bsrc)
         self.assertIn("![liveVisibleKeys isEqualToArray:desiredVisibleKeys]", bsrc)
 
     def test_forensic_lifecycle_background_pause_and_view_dealloc_cleanup(self):

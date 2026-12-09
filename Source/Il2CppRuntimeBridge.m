@@ -50,9 +50,9 @@ typedef uint32_t (*fn_il2cpp_method_get_param_count)(const MethodInfo *method);
 typedef const Il2CppType *(*fn_il2cpp_method_get_param)(const MethodInfo *method, uint32_t index);
 typedef bool (*fn_il2cpp_method_is_generic)(const MethodInfo *method);
 typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
-typedef uint32_t (*fn_il2cpp_gchandle_new)(Il2CppObject *obj, bool pinned);
-typedef Il2CppObject *(*fn_il2cpp_gchandle_get_target)(uint32_t gchandle);
-typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
+typedef uintptr_t (*fn_il2cpp_gchandle_new)(Il2CppObject *obj, bool pinned);
+typedef Il2CppObject *(*fn_il2cpp_gchandle_get_target)(uintptr_t gchandle);
+typedef void (*fn_il2cpp_gchandle_free)(uintptr_t gchandle);
 typedef void *(*fn_il2cpp_thread_current)(void);
 typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 
@@ -1055,7 +1055,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
         if (!strongSelf) return;
         if (strongSelf.p_gchandle_free && strongSelf.trackedChatRowHandles.count > 0) {
             for (NSNumber *handleNum in strongSelf.trackedChatRowHandles.allValues) {
-                uint32_t handle = [handleNum unsignedIntValue];
+                uintptr_t handle = (uintptr_t)[handleNum unsignedLongLongValue];
                 if (handle != 0) {
                     strongSelf.p_gchandle_free(handle);
                 }
@@ -1264,20 +1264,21 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
                 if (canUseGCHandle) {
                     NSNumber *existingHandle = strongSelf.trackedChatRowHandles[rowKey];
                     if (existingHandle) {
-                        Il2CppObject *oldTarget = strongSelf.p_gchandle_get_target([existingHandle unsignedIntValue]);
+                        uintptr_t existingVal = (uintptr_t)[existingHandle unsignedLongLongValue];
+                        Il2CppObject *oldTarget = strongSelf.p_gchandle_get_target(existingVal);
                         if (oldTarget != rowObj) {
-                            strongSelf.p_gchandle_free([existingHandle unsignedIntValue]);
-                            uint32_t gc = strongSelf.p_gchandle_new(rowObj, false);
+                            strongSelf.p_gchandle_free(existingVal);
+                            uintptr_t gc = strongSelf.p_gchandle_new(rowObj, false);
                             if (gc != 0) {
-                                strongSelf.trackedChatRowHandles[rowKey] = @(gc);
+                                strongSelf.trackedChatRowHandles[rowKey] = @((unsigned long long)gc);
                             } else {
                                 [strongSelf.trackedChatRowHandles removeObjectForKey:rowKey];
                             }
                         }
                     } else {
-                        uint32_t gc = strongSelf.p_gchandle_new(rowObj, false);
+                        uintptr_t gc = strongSelf.p_gchandle_new(rowObj, false);
                         if (gc != 0) {
-                            strongSelf.trackedChatRowHandles[rowKey] = @(gc);
+                            strongSelf.trackedChatRowHandles[rowKey] = @((unsigned long long)gc);
                             [strongSelf.trackedChatRowOrder addObject:rowKey];
                         }
                     }
@@ -1298,7 +1299,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             if (!canUseGCHandle) continue;
             NSNumber *handleNum = strongSelf.trackedChatRowHandles[key];
             if (!handleNum) continue;
-            Il2CppObject *rowObj = strongSelf.p_gchandle_get_target([handleNum unsignedIntValue]);
+            Il2CppObject *rowObj = strongSelf.p_gchandle_get_target((uintptr_t)[handleNum unsignedLongLongValue]);
             if (!rowObj) continue;
 
             BOOL rowHasAllowed = NO;
@@ -1348,7 +1349,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
                     for (NSString *key in desiredVisibleKeys) {
                         NSNumber *handleNum = strongSelf.trackedChatRowHandles[key];
                         if (!handleNum) continue;
-                        Il2CppObject *rowObj = strongSelf.p_gchandle_get_target([handleNum unsignedIntValue]);
+                        Il2CppObject *rowObj = strongSelf.p_gchandle_get_target((uintptr_t)[handleNum unsignedLongLongValue]);
                         if (!rowObj) continue;
                         void *addParams[1] = { rowObj };
                         Il2CppObject *addExc = NULL;
