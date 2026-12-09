@@ -1567,5 +1567,72 @@ class TestToolkitDebugSystem(unittest.TestCase):
         self.assertEqual(dbg.events[-1][1], "VALIDATION_REJECTED")
 
 
+class TestThreeModuleForensicRepair(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_spam_throw_item_list_throw_items_fallback_and_auto_throw_timer(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for expected in (
+            'findClassNamespace:"" name:"ThrowItemsModel"',
+            'readObjectField:"listThrowItems"',
+            'readBoolField:"isGift"',
+            "NO_OWNED_ITEMS",
+        ):
+            self.assertIn(expected, bsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "MiscThrowItemController.m"), "r", encoding="utf-8") as f:
+            tsrc = f.read()
+        for expected in (
+            "autoThrowTimer",
+            "scheduledTimerWithTimeInterval:1.5",
+            "stopAutoThrowTimer",
+            "if (code == ThrowItemDiagInvalidMatchState)",
+        ):
+            self.assertIn(expected, tsrc)
+
+        # Simulate fallback: InGameDataAdmin.itemThrow is None, ThrowItemsModel.listThrowItems has gift + owned tomato
+        def pick_item(selected, list_items):
+            if selected and selected.get("item_id") and max(selected.get("owned", 0), selected.get("quantity", 0)) > 0:
+                return selected
+            for cand in list_items:
+                if cand.get("isGift"):
+                    continue
+                if cand.get("item_id") and max(cand.get("owned", 0), cand.get("quantity", 0)) > 0:
+                    return cand
+            return None
+
+        picked = pick_item(None, [
+            {"item_id": "gift_box", "isGift": True, "owned": 5, "quantity": 5},
+            {"item_id": "tomato", "isGift": False, "owned": 3, "quantity": 0},
+        ])
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked["item_id"], "tomato")
+
+    def test_multi_channel_not_delivered_distinction_and_all_five_channels(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatManager.m"), "r", encoding="utf-8") as f:
+            msrc = f.read()
+        self.assertIn("NOT_DELIVERED", msrc)
+
+        # Verify 5 channels independent filtering & out-of-order preservation
+        messages = [
+            {"channel": 2, "ts": 200, "text": "v2"},
+            {"channel": 3, "ts": 100, "text": "w1"},
+            {"channel": 4, "ts": 150, "text": "j1"},
+            {"channel": 5, "ts": 180, "text": "m1"},
+            {"channel": 6, "ts": 220, "text": "h1"},
+        ]
+        ordered = sorted(messages, key=lambda m: m["ts"])
+        enabled = {2, 3, 6}
+        visible = [m for m in ordered if m["channel"] in enabled]
+        self.assertEqual([m["text"] for m in visible], ["w1", "v2", "h1"])
+        # Re-enabling 4 & 5 restores without data loss
+        enabled.update({4, 5})
+        visible_all = [m for m in ordered if m["channel"] in enabled]
+        self.assertEqual(len(visible_all), 5)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

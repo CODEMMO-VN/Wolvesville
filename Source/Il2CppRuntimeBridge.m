@@ -1048,19 +1048,67 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             return;
         }
 
-        // Check selected InGameDataAdmin.itemThrow or owned ThrowItemsModel.listThrowItems
+        // Check selected InGameDataAdmin.itemThrow, falling back to owned ThrowItemsModel.listThrowItems
         Il2CppObject *itemObj = [strongSelf readObjectField:"itemThrow" onObject:inGameObj ofClass:inGameClass];
         NSString *itemId = [strongSelf readStringField:"item_id" onObject:itemObj ofClass:itemClass];
         NSString *itemName = [strongSelf readStringField:"tem_name" onObject:itemObj ofClass:itemClass];
         int32_t owned = itemObj ? [strongSelf readInt32Field:"owned" onObject:itemObj ofClass:itemClass fallback:0] : 0;
         int32_t qty = itemObj ? [strongSelf readInt32Field:"quantity" onObject:itemObj ofClass:itemClass fallback:0] : 0;
+        NSInteger bestCount = MAX(owned, qty);
+        BOOL modelChecked = NO;
+        NSInteger modelListCount = 0;
+
+        if (!itemObj || itemId.length == 0 || bestCount <= 0) {
+            Il2CppClass *throwModelClass = [strongSelf findClassNamespace:"" name:"ThrowItemsModel"];
+            Il2CppObject *throwModelObj = throwModelClass ? [strongSelf findActiveUnityObjectOfClass:throwModelClass] : NULL;
+            Il2CppObject *throwListObj = (throwModelObj && [strongSelf isUnityObjectAlive:throwModelObj])
+                ? [strongSelf readObjectField:"listThrowItems" onObject:throwModelObj ofClass:throwModelClass]
+                : NULL;
+            if (throwListObj) {
+                modelChecked = YES;
+                Il2CppClass *listCls = strongSelf.p_object_get_class(throwListObj);
+                int32_t listSize = [strongSelf readInt32Field:"_size" onObject:throwListObj ofClass:listCls fallback:0];
+                Il2CppArray *listItems = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:throwListObj ofClass:listCls];
+                if (listItems && listSize > 0) {
+                    modelListCount = listSize;
+                    uint32_t cap = strongSelf.p_array_length(listItems);
+                    uint32_t cnt = MIN((uint32_t)listSize, MIN(cap, 128U));
+                    uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32U;
+                    Il2CppObject **elems = (Il2CppObject **)((uintptr_t)listItems + hdr);
+                    for (uint32_t idx = 0; idx < cnt; idx++) {
+                        Il2CppObject *cand = elems[idx];
+                        if (!cand) continue;
+                        BOOL isGift = [strongSelf readBoolField:"isGift" onObject:cand ofClass:itemClass fallback:NO];
+                        if (isGift) continue;
+                        NSString *candId = [strongSelf readStringField:"item_id" onObject:cand ofClass:itemClass];
+                        int32_t candOwned = [strongSelf readInt32Field:"owned" onObject:cand ofClass:itemClass fallback:0];
+                        int32_t candQty = [strongSelf readInt32Field:"quantity" onObject:cand ofClass:itemClass fallback:0];
+                        NSInteger candBest = MAX(candOwned, candQty);
+                        if (candId.length > 0 && candBest > 0) {
+                            itemObj = cand;
+                            itemId = candId;
+                            itemName = [strongSelf readStringField:"tem_name" onObject:cand ofClass:itemClass];
+                            bestCount = candBest;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         snap.selectedItemId = itemId;
         snap.selectedItemName = itemName;
-        snap.ownedQuantity = MAX(owned, qty);
+        snap.ownedQuantity = bestCount;
 
         if (!itemObj || itemId.length == 0 || snap.ownedQuantity <= 0) {
             snap.diagnosticCode = ThrowItemDiagItemNotAvailable;
-            snap.diagnosticDetail = @"ITEM_NOT_AVAILABLE: No owned/selected ItemThrow in InGameDataAdmin.itemThrow";
+            if (modelChecked && modelListCount == 0) {
+                snap.diagnosticDetail = @"ITEM_NOT_AVAILABLE: ThrowItemsModel.listThrowItems empty (NO_OWNED_ITEMS)";
+            } else if (modelChecked) {
+                snap.diagnosticDetail = @"ITEM_NOT_AVAILABLE: No owned/quantity > 0 item in InGameDataAdmin.itemThrow or ThrowItemsModel";
+            } else {
+                snap.diagnosticDetail = @"ITEM_NOT_AVAILABLE: InGameDataAdmin.itemThrow unselected & ThrowItemsModel unavailable";
+            }
             return;
         }
 

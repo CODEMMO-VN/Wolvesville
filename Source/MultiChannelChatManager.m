@@ -173,7 +173,7 @@ static NSString *const kMultiChatPrefPrefix = @"AdsControl.MultiChannelChat.Ch";
     }
 
     self.isSyncing = NO;
-    NSString *chatCode = !snap.il2cppLoaded ? @"WAITING_FOR_RUNTIME" : (!snap.inMatch ? @"LOBBY_IDLE" : (snap.messages.count == 0 ? @"NO_AUTHORIZED_DATA" : (snap.filterApplied ? @"CHAT_FILTER_APPLIED" : @"CHAT_INGESTED")));
+    NSString *chatCode = !snap.il2cppLoaded ? @"WAITING_FOR_RUNTIME" : (!snap.inMatch ? @"LOBBY_IDLE" : (snap.messages.count == 0 ? @"NOT_DELIVERED" : (snap.filterApplied ? @"CHAT_FILTER_APPLIED" : @"CHAT_INGESTED")));
     ToolkitDiagnosticSeverity chatSev = !snap.il2cppLoaded ? ToolkitDiagnosticSeverityWarning : ToolkitDiagnosticSeverityInfo;
     if (wasInMatch != snap.inMatch || prevLocked != self.policy.lockedChannel || snap.messages.count > 0 || !snap.il2cppLoaded) {
         [[ToolkitDebugManager sharedManager] setHealthForModule:@"Multi-Channel Chat"

@@ -9,6 +9,8 @@
 @property (nonatomic, assign, readwrite) ThrowItemDiagnosticCode lastDiagnosticCode;
 @property (nonatomic, copy, readwrite) NSString *detail;
 @property (nonatomic, strong, nullable) NSDate *lastDispatchDate;
+@property (nonatomic, strong, nullable) NSTimer *autoThrowTimer;
+@property (nonatomic, assign) NSInteger activeTargetSeatIdx;
 @end
 
 @implementation MiscThrowItemController
@@ -24,9 +26,48 @@
     return self;
 }
 
+- (void)dealloc {
+    [self stopAutoThrowTimer];
+}
+
+- (void)stopAutoThrowTimer {
+    if (self.autoThrowTimer) {
+        [self.autoThrowTimer invalidate];
+        self.autoThrowTimer = nil;
+    }
+}
+
+- (void)startAutoThrowTimerIfNeeded {
+    if (!self.enabled || self.autoThrowTimer) return;
+    __weak typeof(self) weakSelf = self;
+    dispatch_block_t schedule = ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf.enabled || strongSelf.autoThrowTimer) return;
+        strongSelf.autoThrowTimer = [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer * _Nonnull timer) {
+            __strong typeof(weakSelf) innerSelf = weakSelf;
+            if (!innerSelf || !innerSelf.enabled) {
+                [timer invalidate];
+                return;
+            }
+            ThrowItemDiagnosticCode code = [innerSelf runDiagnosticWithTargetSeat:innerSelf.activeTargetSeatIdx
+                                                           executeAuthorizedThrow:YES];
+            if (code == ThrowItemDiagInvalidMatchState) {
+                [innerSelf stopForReason:@"Match Inactive"];
+            }
+        }];
+    };
+    if ([NSThread isMainThread]) {
+        schedule();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), schedule);
+    }
+}
+
 - (void)applyEnabled:(BOOL)enabled targetSeatIdx:(NSInteger)seatIdxTo {
     self.enabled = enabled;
+    self.activeTargetSeatIdx = seatIdxTo;
     if (!enabled) {
+        [self stopAutoThrowTimer];
         self.status = MiscFeatureStatusDisabled;
         self.lastDiagnosticCode = ThrowItemDiagModuleDisabled;
         self.detail = @"MODULE_DISABLED: Disabled (Stopped)";
@@ -44,9 +85,11 @@
         return;
     }
     [self runDiagnosticWithTargetSeat:seatIdxTo executeAuthorizedThrow:NO];
+    [self startAutoThrowTimerIfNeeded];
 }
 
 - (void)stopForReason:(NSString *)reason {
+    [self stopAutoThrowTimer];
     if (self.enabled) {
         self.enabled = NO;
         self.status = MiscFeatureStatusDisabled;
