@@ -507,6 +507,32 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
         Il2CppObject *adsMgrObj = [strongSelf findActiveUnityObjectOfClass:adsMgrClass];
         snap.adsManagerFound = (adsMgrObj != NULL);
         if (adsMgrObj) {
+            // Inspect Helios.Ads.AdsService._lifecycle (AdLoadLifecycle) for SDK init & in-flight load state
+            Il2CppObject *adsServiceObj = [strongSelf readObjectField:"_adsService" onObject:adsMgrObj ofClass:adsMgrClass];
+            if (adsServiceObj) {
+                Il2CppClass *adsSvcClass = strongSelf.p_object_get_class(adsServiceObj);
+                Il2CppObject *lifecycleObj = [strongSelf readObjectField:"_lifecycle" onObject:adsServiceObj ofClass:adsSvcClass];
+                if (lifecycleObj) {
+                    Il2CppClass *lcClass = strongSelf.p_object_get_class(lifecycleObj);
+                    snap.sdkInitialized = [strongSelf invokeBoolMethod:"get_IsInitialized"
+                                                              onObject:lifecycleObj
+                                                               ofClass:lcClass
+                                                              fallback:NO];
+                    Il2CppArray *inFlightArr = (Il2CppArray *)[strongSelf readObjectField:"_loadInFlight" onObject:lifecycleObj ofClass:lcClass];
+                    if (inFlightArr) {
+                        uint32_t len = MIN(strongSelf.p_array_length(inFlightArr), 8U);
+                        uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32U;
+                        const uint8_t *flags = (const uint8_t *)((uintptr_t)inFlightArr + hdr);
+                        for (uint32_t idx = 0; idx < len; idx++) {
+                            if (flags[idx] != 0) {
+                                snap.adLoading = YES;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
             // Helios.Ads.AdsManager.IsAdsAvailable(AdType) takes 1 enum arg: BANNER=0, REWARD_VIDEO=1, INTERSTITIAL=2
             BOOL rewardAvail = [strongSelf invokeBoolMethod:"IsAdsAvailable"
                                                    onObject:adsMgrObj
@@ -521,10 +547,12 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
             snap.adsAvailable = (rewardAvail || interAvail);
         }
 
-        snap.diagnosticDetail = [NSString stringWithFormat:@"IL2CPP: DataAdmin=%@ AllowInterstitial=%@ AdsManager=%@ AdsAvailable=%@",
+        snap.diagnosticDetail = [NSString stringWithFormat:@"DataAdmin=%@ PolicyAllow=%@ AdsMgr=%@ SdkInit=%@ Loading=%@ AdAvail=%@",
                                  snap.dataAdminFound ? @"YES" : @"NO",
                                  snap.allowShowInterstitialAds ? @"YES" : @"NO",
                                  snap.adsManagerFound ? @"YES" : @"NO",
+                                 snap.sdkInitialized ? @"YES" : @"NO",
+                                 snap.adLoading ? @"YES" : @"NO",
                                  snap.adsAvailable ? @"YES" : @"NO"];
     }];
     return snap;

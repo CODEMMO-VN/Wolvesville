@@ -98,13 +98,24 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
             } else {
                 Il2CppLiveAdsSnapshot *adsSnap = [[Il2CppRuntimeBridge sharedBridge] captureLiveAdsDiagnostics];
                 if (adsSnap.il2cppLoaded && adsSnap.dataAdminFound) {
-                    AdsEntitlementState realState = adsSnap.allowShowInterstitialAds ? AdsEntitlementStateInactive : AdsEntitlementStateActive;
+                    // IsAllowShowInterstitialAds == NO can reflect EndMatchAdSetting gates (level/matches/VIP)
+                    // OR RemoveAds; never misreport policy suppression as verified RemoveAds entitlement.
+                    AdsEntitlementState realState = adsSnap.allowShowInterstitialAds ? AdsEntitlementStateInactive : AdsEntitlementStateUnavailable;
                     NSString *detail = adsSnap.allowShowInterstitialAds
-                        ? @"Real entitlement: Ads Active (DataAdmin.IsAllowShowInterstitialAds = YES)"
-                        : @"Real entitlement: Remove Ads Active (IsAllowShowInterstitialAds = NO)";
-                    NSString *testTxt = adsSnap.adsAvailable
-                        ? @"SDK Ad Ready (AdsManager.IsAdsAvailable = YES)"
-                        : @"SDK Ad Idle (AdsManager.IsAdsAvailable = NO)";
+                        ? @"Interstitial Policy: Allowed (Official RemoveAds: Inactive)"
+                        : @"Interstitial Policy: Suppressed (RemoveAds Unverified / Gate Active)";
+                    NSString *testTxt = nil;
+                    if (!adsSnap.adsManagerFound) {
+                        testTxt = @"SDK: Not Instantiated";
+                    } else if (!adsSnap.sdkInitialized) {
+                        testTxt = @"SDK: Not Initialized";
+                    } else if (adsSnap.adsAvailable) {
+                        testTxt = @"SDK: Initialized | Ad Ready";
+                    } else if (adsSnap.adLoading) {
+                        testTxt = @"SDK: Initialized | Loading Ad";
+                    } else {
+                        testTxt = @"SDK: Initialized | Idle (No Cached Ad)";
+                    }
                     finish(realState, AdsEntitlementErrorNone, detail, testTxt, adsSnap.diagnosticDetail);
                 } else {
                     finish(AdsEntitlementStateUnavailable,

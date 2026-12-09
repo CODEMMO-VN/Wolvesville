@@ -550,7 +550,7 @@ class TestHiddenRolesModule(unittest.TestCase):
         # Ads diagnostics from DataAdmin & AdsManager (AdType: BANNER=0, REWARD_VIDEO=1, INTERSTITIAL=2)
         allow_interstitial = True
         ads_available = False
-        actual_state = "Inactive" if allow_interstitial else "Active"
+        actual_state = "Inactive" if allow_interstitial else "Unavailable"
         self.assertEqual(actual_state, "Inactive")
         self.assertFalse(ads_available)
 
@@ -766,6 +766,61 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
         sync_cards(True, match_ended=True)
         self.assertEqual(len(tracked), 0)
         self.assertFalse(cards["seat_1"]["mask_active"])
+
+    def test_ads_real_state_never_conflates_policy_or_toggle_with_remove_ads(self):
+        import os
+        svc_m = os.path.join(self.ROOT_DIR, "Source", "AdsEntitlementService.m")
+        panel_m = os.path.join(self.ROOT_DIR, "Source", "AdsControlPanel.m")
+        bridge_m = os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m")
+
+        with open(svc_m, "r", encoding="utf-8") as f:
+            ssrc = f.read()
+        self.assertNotIn("Remove Ads Active (IsAllowShowInterstitialAds = NO)", ssrc)
+        self.assertIn("Interstitial Policy: Suppressed", ssrc)
+        self.assertIn("adsSnap.sdkInitialized", ssrc)
+        self.assertIn("adsSnap.adLoading", ssrc)
+
+        with open(panel_m, "r", encoding="utf-8") as f:
+            psrc = f.read()
+        self.assertIn("Official RemoveAds:", psrc)
+        self.assertNotIn('"Actual Status: %@"', psrc)
+
+        with open(bridge_m, "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn('"_adsService"', bsrc)
+        self.assertIn('"_lifecycle"', bsrc)
+        self.assertIn('"get_IsInitialized"', bsrc)
+        self.assertIn('"_loadInFlight"', bsrc)
+
+        def eval_ads_labels(module_on, data_admin, allow_interstitial, ads_mgr, sdk_init, loading, avail):
+            if not data_admin:
+                return ("Unavailable", "SDK: Not Instantiated")
+            ent = "Inactive" if allow_interstitial else "Unavailable"
+            if not ads_mgr:
+                sdk = "SDK: Not Instantiated"
+            elif not sdk_init:
+                sdk = "SDK: Not Initialized"
+            elif avail:
+                sdk = "SDK: Initialized | Ad Ready"
+            elif loading:
+                sdk = "SDK: Initialized | Loading Ad"
+            else:
+                sdk = "SDK: Initialized | Idle (No Cached Ad)"
+            return (ent, sdk)
+
+        # Case from iPhone screenshot: Module=ON, DataAdmin=YES, IsAllowShowInterstitialAds=NO, AdsManager=YES, Avail=NO
+        self.assertEqual(
+            eval_ads_labels(True, True, False, True, True, False, False),
+            ("Unavailable", "SDK: Initialized | Idle (No Cached Ad)")
+        )
+        self.assertEqual(
+            eval_ads_labels(True, True, True, True, True, True, False),
+            ("Inactive", "SDK: Initialized | Loading Ad")
+        )
+        self.assertEqual(
+            eval_ads_labels(True, True, True, True, True, False, True),
+            ("Inactive", "SDK: Initialized | Ad Ready")
+        )
 
 
 if __name__ == "__main__":

@@ -466,7 +466,8 @@
 
     self.adsControlSwitch.on = settings.adsControlEnabled;
     NSString *stateStr = [presenter labelForEntitlementState:entitlement.currentState];
-    self.entitlementLabel.text = [NSString stringWithFormat:@"Actual Status: %@", stateStr];
+    self.entitlementLabel.text = [NSString stringWithFormat:@"Official RemoveAds: %@ (Module: %@)",
+                                  stateStr, settings.adsControlEnabled ? @"ON" : @"OFF"];
     self.adsTestStatusLabel.text = entitlement.testStatusText;
     self.detailLabel.text = [NSString stringWithFormat:@"%@\n%@", entitlement.verificationDetail, entitlement.errorReasonText];
     self.refreshButton.enabled = !entitlement.isChecking;
