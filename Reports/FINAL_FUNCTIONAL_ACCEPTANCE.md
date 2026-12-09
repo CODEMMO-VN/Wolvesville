@@ -1,13 +1,20 @@
-# FINAL FUNCTIONAL ACCEPTANCE REPORT
+# FINAL FUNCTIONAL ACCEPTANCE MATRIX — WOLVESVILLE TOOLKIT
 
-**Commit:** `8cad5e6` / `4c191a0` (`main`) | **CI Run:** `48258166883` (`success`) | **Artifact:** `16262260359` (`AdsControl-iOS-ARM64-Theos`, `316,402` bytes)
+- **Code Commit:** `c2ba8b031b9754d86ac70f3ab93a7f21a3c0c3ea`
+- **CI Run / Artifact:** `48265291374` (`completed` / `success`) | `AdsControl-iOS-ARM64-Theos` (`16263513937`, `319303` bytes)
+- **Static Audit:** `python Tests/static_audit.py` -> `STATIC_AUDIT files=64 checks=285 errors=0`
+- **Unit & Integration Tests:** `python Tests/test_adscontrol_logic.py` -> `Ran 57 tests in 0.031s — OK`
 
-| Feature / Area | Source & Binary | Static Audit | Unit / Forensic Tests | Physical Device / Live Match |
-|---|---|---|---|---|
-| **IL2CPP Mapping & Bridge** | `VERIFIED_BINARY` | `VERIFIED_STATIC` (`0` errors) | `VERIFIED_TEST` (`51/51` OK) | `BLOCKED` (awaiting iPhone run of `16262260359`) |
-| **Multi-Channel Chat + Active Lock** | `VERIFIED_SOURCE` / `VERIFIED_BINARY` | `VERIFIED_STATIC` | `VERIFIED_TEST` | `BLOCKED` (`NO_AUTHORIZED_DATA` on secondary channels without live match) |
-| **Spam Throw Item** | `VERIFIED_SOURCE` / `VERIFIED_BINARY` | `VERIFIED_STATIC` | `VERIFIED_TEST` | `BLOCKED` (awaiting live `ON` + owned item test) |
-| **Show All Player Roles** | `VERIFIED_SOURCE` / `VERIFIED_BINARY` | `VERIFIED_STATIC` | `VERIFIED_TEST` | `BLOCKED` (awaiting live authorized fixture/match) |
+---
 
-## Next Step for `VERIFIED_DEVICE`
-Install `AdsControl-iOS-ARM64-Theos` (Artifact `16262260359`, Run `48258166883`) on the test iPhone to confirm zero `RolePick` crash and verify live in-match behavior for all 3 modules.
+## Acceptance Matrix
+
+| Hạng mục | Source | Binary | Unit | Integration | Runtime | Device |
+|---|---|---|---|---|---|---|
+| **Runtime Bridge** | `VERIFIED_STATIC` (`Source/Il2CppRuntimeBridge.m`) | `VERIFIED_BINARY` (`UnityFramework` `C7D3AED6-EC35-31EC-B0A9-D8678A884E79`, `dump/tool_based_il2cpp/script.json`) | `VERIFIED_TEST` (`TestIl2CppForensicValidation`, `TestIl2CppRuntimeBridgeStateMachine`) | `VERIFIED_TEST` (`Tests/static_audit.py` `285/285`, CI `48265291374`) | `UNVERIFIED` (requires live iOS `UnityFramework` process) | `BLOCKED` (no test iPhone attached) |
+| **Multi-Channel Chat** | `VERIFIED_STATIC` + `FIXED` (`Source/MultiChannelChat*.m`, `1849b8c`, `c73f59b`) | `VERIFIED_BINARY` (`InGameChatLogController.Reload` `0x55EC0E0`, `MessageLogInGame` `TypeDefIndex: 4265`, `channelChatJoined +0x108`) | `VERIFIED_TEST` (`TestMultiChannelChatViewer`, `TestActiveChannelLock`, `TestMultiChannelChatForensicAudit`, `TestPrompt02MultiChannelChatAudit`) | `VERIFIED_TEST` (`57/57` tests + CI `48265291374`) | `UNVERIFIED` (`NO_AUTHORIZED_DATA` expected when server does not deliver secondary channels) | `BLOCKED` (no test iPhone attached) |
+| **Show All Player Roles** | `VERIFIED_STATIC` + `FIXED` (`Source/HiddenRoles*.m`, `PlayerCardRoleRenderer.m`, `ShowAllPlayerRolesController.m`, `45016e1`, `675a35f`) | `VERIFIED_BINARY` (`ShowRevealRoleUI` `0x53CCC68`, `get_isDead` `0x53C5534`, `GetIcon` `0x51ADD34`, `RoleCode` `5987`) | `VERIFIED_TEST` (`TestHiddenRolesModule`, `TestShowAllPlayerRolesCardDisplay`, `TestPrompt03ShowAllPlayerRolesAudit`) | `VERIFIED_TEST` (`57/57` tests + CI `48265291374`) | `UNVERIFIED` (production remote roles remain `SERVER_PROTECTED` unless officially revealed or provided via `WolvesvilleAuthorizedTestFeedURL`) | `BLOCKED` (no test iPhone attached) |
+| **Spam Throw Item** | `VERIFIED_STATIC` + `FIXED` (`Source/Misc*.m`, `7606fcb`) | `VERIFIED_BINARY` (`SendThrowItem` `0x557EA50`, `ResponseThrowStuff` `0x557E104`, `UseWeapon` `0x575FCAC`, `OnShowItemThrow` `0x55BB100`, `ItemThrow` `5434`) | `VERIFIED_TEST` (`test_throw_item_*`, `TestPrompt04ThrowItemAudit`) | `VERIFIED_TEST` (`57/57` tests + CI `48265291374`) | `UNVERIFIED` (client dispatch distinct from server `ResponseThrowStuff`) | `BLOCKED` (no test iPhone attached) |
+| **Ads Control** | `VERIFIED_STATIC` (`Source/AdsEntitlementService.m`, `Source/AdsStatusPresenter.m`) | `VERIFIED_BINARY` (`DataAdmin.IsAllowShowInterstitialAds` `0x59D78E0`, `AdLoadLifecycle.get_IsInitialized` `0x59B6310`, `AdsManager.IsAdsAvailable` `0x59BA8D4`) | `VERIFIED_TEST` (`test_entitlement_*`, `test_ads_*`) | `VERIFIED_TEST` (`57/57` tests + CI `48265291374`) | `UNVERIFIED` (never spoofs `RemoveAds` active) | `BLOCKED` (no test iPhone attached) |
+| **Shared UI** | `VERIFIED_STATIC` (`Source/AdsControlPanel.m`, `Source/*SectionView.m`) | `VERIFIED_BINARY` (UIKit overlay only; no game binary offsets) | `VERIFIED_TEST` (`test_panel_adaptive_size_short_landscape`, `test_safe_area_*`, `test_theme_*`) | `VERIFIED_TEST` (`57/57` tests + CI `48265291374`) | `UNVERIFIED` (requires iPhone UI check) | `BLOCKED` (no test iPhone attached) |
+| **Lifecycle** | `VERIFIED_STATIC` + `FIXED` (`Source/AdsControlLifecycle.m`, `c2ba8b0`) | `VERIFIED_BINARY` (UIKit `UIApplicationDidEnterBackgroundNotification` / `UIWindowDidBecomeKeyNotification`) | `VERIFIED_TEST` (`test_forensic_lifecycle_background_pause_and_view_dealloc_cleanup`) | `VERIFIED_TEST` (`57/57` tests + CI `48265291374`) | `UNVERIFIED` (requires iPhone background/foreground & match transition test) | `BLOCKED` (no test iPhone attached) |
