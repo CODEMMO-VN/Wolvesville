@@ -9,6 +9,7 @@
 #import "MiscSectionView.h"
 #import "MultiChannelChatManager.h"
 #import "MultiChannelChatSectionView.h"
+#import "ToolkitDebugSectionView.h"
 #import "AdsLogoData.h"
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate>
@@ -59,6 +60,7 @@
 @property (nonatomic, strong) HiddenRolesSectionView *hiddenRolesView;
 @property (nonatomic, strong) MiscSectionView *miscView;
 @property (nonatomic, strong) MultiChannelChatSectionView *multiChannelChatView;
+@property (nonatomic, strong) ToolkitDebugSectionView *debugView;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
 @end
@@ -315,7 +317,7 @@
                    miscManager:(MiscManager *)miscManager
                    chatManager:(MultiChannelChatManager *)chatManager
          onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 492.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 744.0)];
 
     _hiddenRolesView = [[HiddenRolesSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 74.0)
                                                              manager:hiddenRolesManager];
@@ -344,6 +346,9 @@
     _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 260.0, cardW, 218.0)
                                                                        manager:chatManager];
     [_testPage addSubview:_multiChannelChatView];
+
+    _debugView = [[ToolkitDebugSectionView alloc] initWithFrame:CGRectMake(pad, 484.0, cardW, 250.0)];
+    [_testPage addSubview:_debugView];
 
     [_bodyScrollView addSubview:_testPage];
 }
@@ -392,6 +397,7 @@
     [self.hiddenRolesView applyTheme];
     [self.miscView applyTheme];
     [self.multiChannelChatView applyTheme];
+    [self.debugView applyTheme];
 }
 
 - (void)styleSwitch:(UISwitch *)sw {
@@ -418,9 +424,10 @@
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
     else if (idx == 4) {
-        contentH = 492.0;
+        contentH = 744.0;
         [self.hiddenRolesView refreshIfEnabled];
         [self.multiChannelChatView render];
+        [self.debugView render];
     }
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
@@ -504,6 +511,7 @@
     [self.hiddenRolesView render];
     [self.miscView render];
     [self.multiChannelChatView render];
+    [self.debugView render];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {

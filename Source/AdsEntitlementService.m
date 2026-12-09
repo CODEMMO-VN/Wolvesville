@@ -1,5 +1,6 @@
 #import "AdsEntitlementService.h"
 #import "Il2CppRuntimeBridge.h"
+#import "ToolkitDebugManager.h"
 #import <Network/Network.h>
 
 static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
@@ -86,6 +87,16 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
             strongSelf.verificationDetail = detail;
             strongSelf.testStatusText = testText;
             strongSelf.errorReasonText = errText;
+            [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
+                                                    component:@"AdsEntitlementService"
+                                                       method:@"verifyWithCompletion:"
+                                                     category:@"ADS"
+                                                         code:(err == AdsEntitlementErrorNone ? @"ADS_DIAG_OK" : @"ADS_DIAG_UNAVAILABLE")
+                                                     severity:(err == AdsEntitlementErrorOffline ? ToolkitDiagnosticSeverityWarning : ToolkitDiagnosticSeverityInfo)
+                                                 runtimeState:@"RUNTIME_CHECKED"
+                                                   matchState:nil
+                                                       result:testText ?: @"Checked"
+                                                 errorDetails:detail];
             if (completion) {
                 completion(strongSelf.currentState, strongSelf.verificationDetail);
             }

@@ -1,4 +1,5 @@
 #import "Il2CppRuntimeBridge.h"
+#import "ToolkitDebugManager.h"
 #import <dlfcn.h>
 #import <stdint.h>
 
@@ -185,9 +186,21 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
                        self.p_array_length &&
                        self.p_object_get_class);
     BOOL domainReady = (hasSymbols && self.p_domain_get() != NULL);
+    Il2CppBridgeState prevState = self.lastBridgeState;
     self.available = domainReady;
     self.resolved = domainReady;
     self.lastBridgeState = domainReady ? Il2CppBridgeStateRuntimeReady : Il2CppBridgeStateWaitingForIl2Cpp;
+    if (prevState != self.lastBridgeState) {
+        [[ToolkitDebugManager sharedManager] recordRuntimeBridgeStage:@"il2cpp_availability"
+                                                               class:@"UnityFramework"
+                                                              method:@"ensureResolved"
+                                                   expectedSignature:@"il2cpp_domain_get() != NULL"
+                                                     actualSignature:domainReady ? @"DOMAIN_READY" : @"DOMAIN_NULL"
+                                                                code:domainReady ? @"RUNTIME_READY" : @"WAITING_FOR_IL2CPP"
+                                                            severity:domainReady ? ToolkitDiagnosticSeverityInfo : ToolkitDiagnosticSeverityWarning
+                                                        runtimeState:[[self class] labelForBridgeState:self.lastBridgeState]
+                                                              result:domainReady ? @"READY" : @"WAITING"];
+    }
     return domainReady;
 }
 
@@ -205,6 +218,16 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
         Il2CppClass *klass = self.p_class_from_name(img, ns, name);
         if (klass) return klass;
     }
+    self.lastBridgeState = Il2CppBridgeStateClassNotFound;
+    [[ToolkitDebugManager sharedManager] recordRuntimeBridgeStage:@"class_resolution"
+                                                           class:[NSString stringWithUTF8String:(name ? name : "")]
+                                                          method:@"findClassNamespace:name:"
+                                               expectedSignature:[NSString stringWithUTF8String:(ns ? ns : "")]
+                                                 actualSignature:@"NULL"
+                                                            code:@"CLASS_NOT_FOUND"
+                                                        severity:ToolkitDiagnosticSeverityError
+                                                    runtimeState:@"CLASS_NOT_FOUND"
+                                                          result:@"FAILED"];
     return NULL;
 }
 
@@ -632,12 +655,30 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 0);
     if (!m) {
         self.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+        [[ToolkitDebugManager sharedManager] recordRuntimeBridgeStage:@"method_resolution"
+                                                               class:nil
+                                                              method:[NSString stringWithUTF8String:(methodName ? methodName : "")]
+                                                   expectedSignature:@"0 args"
+                                                     actualSignature:@"NULL"
+                                                                code:@"METHOD_NOT_FOUND"
+                                                            severity:ToolkitDiagnosticSeverityError
+                                                        runtimeState:@"METHOD_NOT_FOUND"
+                                                              result:@"FAILED"];
         return;
     }
     Il2CppObject *exc = NULL;
     self.p_runtime_invoke(m, obj, NULL, &exc);
     if (exc) {
         self.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+        [[ToolkitDebugManager sharedManager] recordRuntimeBridgeStage:@"runtime_invocation"
+                                                               class:nil
+                                                              method:[NSString stringWithUTF8String:(methodName ? methodName : "")]
+                                                   expectedSignature:@"0 args"
+                                                     actualSignature:@"MANAGED_EXCEPTION"
+                                                                code:@"EXECUTION_FAILED"
+                                                            severity:ToolkitDiagnosticSeverityError
+                                                        runtimeState:@"EXECUTION_FAILED"
+                                                              result:@"FAILED"];
     }
 }
 

@@ -1,6 +1,7 @@
 #import "MiscThrowItemController.h"
 #import "AdsDiagnosticLogger.h"
 #import "Il2CppRuntimeBridge.h"
+#import "ToolkitDebugManager.h"
 
 @interface MiscThrowItemController ()
 @property (nonatomic, assign, readwrite) BOOL enabled;
@@ -30,6 +31,16 @@
         self.lastDiagnosticCode = ThrowItemDiagModuleDisabled;
         self.detail = @"MODULE_DISABLED: Disabled (Stopped)";
         [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW" message:@"Spam Throw Item = OFF"];
+        [[ToolkitDebugManager sharedManager] recordModule:@"Spam Throw Item"
+                                                component:@"MiscThrowItemController"
+                                                   method:@"applyEnabled:targetSeatIdx:"
+                                                 category:@"THROW"
+                                                     code:@"MODULE_OFF"
+                                                 severity:ToolkitDiagnosticSeverityInfo
+                                             runtimeState:@"IDLE"
+                                               matchState:nil
+                                                   result:@"DISABLED"
+                                             errorDetails:nil];
         return;
     }
     [self runDiagnosticWithTargetSeat:seatIdxTo executeAuthorizedThrow:NO];
@@ -96,6 +107,26 @@
                                             message:[NSString stringWithFormat:@"Step 11 (UI): [%@] %@",
                                                      [MiscModels labelForDiagnosticCode:self.lastDiagnosticCode],
                                                      self.detail]];
+    NSString *tkCode = @"VALIDATION_READY";
+    ToolkitDiagnosticSeverity tkSev = ToolkitDiagnosticSeverityInfo;
+    if (snap.diagnosticCode == ThrowItemDiagIl2CppNotReady) { tkCode = @"WAITING_FOR_RUNTIME"; tkSev = ToolkitDiagnosticSeverityWarning; }
+    else if (snap.diagnosticCode == ThrowItemDiagInvalidMatchState) { tkCode = @"WAITING_FOR_MATCH"; tkSev = ToolkitDiagnosticSeverityWarning; }
+    else if (snap.diagnosticCode == ThrowItemDiagInvalidTarget) { tkCode = @"INVALID_TARGET"; tkSev = ToolkitDiagnosticSeverityError; }
+    else if (snap.diagnosticCode == ThrowItemDiagItemNotAvailable) { tkCode = @"INVALID_ITEM"; tkSev = ToolkitDiagnosticSeverityWarning; }
+    else if (snap.diagnosticCode == ThrowItemDiagActionRejected) { tkCode = @"VALIDATION_REJECTED"; tkSev = ToolkitDiagnosticSeverityError; }
+    else if (snap.diagnosticCode == ThrowItemDiagActionSucceeded) { tkCode = (execute && snap.actionInvoked) ? @"CLIENT_DISPATCHED" : @"VALIDATION_READY"; }
+    else if (snap.diagnosticCode != ThrowItemDiagModuleDisabled) { tkCode = @"EXECUTION_FAILED"; tkSev = ToolkitDiagnosticSeverityError; }
+
+    [[ToolkitDebugManager sharedManager] recordModule:@"Spam Throw Item"
+                                            component:@"MiscThrowItemController"
+                                               method:@"runDiagnosticWithTargetSeat:executeAuthorizedThrow:"
+                                             category:@"THROW"
+                                                 code:tkCode
+                                             severity:tkSev
+                                         runtimeState:snap.il2cppLoaded ? @"RUNTIME_READY" : @"WAITING_FOR_IL2CPP"
+                                           matchState:snap.inMatch ? @"InMatch" : @"Lobby"
+                                               result:[MiscModels labelForDiagnosticCode:self.lastDiagnosticCode]
+                                         errorDetails:(tkSev == ToolkitDiagnosticSeverityError ? self.detail : nil)];
     return self.lastDiagnosticCode;
 }
 

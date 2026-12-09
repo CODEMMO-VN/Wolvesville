@@ -10,6 +10,7 @@
 #import "MiscManager.h"
 #import "MultiChannelChatManager.h"
 #import "ShowAllPlayerRolesController.h"
+#import "ToolkitDebugManager.h"
 
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
@@ -103,6 +104,8 @@
     [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
     [self.miscManager stopActiveTestsForReason:@"Lifecycle Dealloc"];
     [self.chatManager clearSessionForReason:@"Lifecycle Dealloc"];
+    [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Dealloc"];
+    [[ToolkitDebugManager sharedManager].logger flushToDiskAsync];
 }
 
 - (UIWindow *)findActiveKeyWindow {
@@ -131,6 +134,7 @@
 
 - (void)handleAppDidBecomeActive {
     dispatch_async(dispatch_get_main_queue(), ^{
+        [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Foreground"];
         [self ensureOverlayAttached];
         [self.chatManager startLiveSyncIfNeeded];
         if (self.hiddenRolesManager.showAllPlayerRoles) {
@@ -144,6 +148,7 @@
         [self.chatManager stopLiveSync];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
         [[ShowAllPlayerRolesController sharedController] stopLiveSync];
+        [[ToolkitDebugManager sharedManager] handleAppDidEnterBackground];
     });
 }
 

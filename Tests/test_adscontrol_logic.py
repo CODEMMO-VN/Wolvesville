@@ -1480,5 +1480,92 @@ class TestPrompt04ThrowItemAudit(unittest.TestCase):
         self.assertEqual(eval_chain(True, True, True, 5, 2, {1, 2}, True, True), ("ACTION_SUCCEEDED", True, "AWAITING_RESPONSE_THROW_STUFF"))
 
 
+class TestToolkitDebugSystem(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_debug_system_files_makefile_and_module_integrations(self):
+        import os
+        required_files = [
+            "ToolkitDiagnosticEvent.h", "ToolkitDiagnosticEvent.m",
+            "ToolkitDebugLogger.h", "ToolkitDebugLogger.m",
+            "ToolkitDebugManager.h", "ToolkitDebugManager.m",
+            "ToolkitDebugExporter.h", "ToolkitDebugExporter.m",
+            "ToolkitDebugSectionView.h", "ToolkitDebugSectionView.m",
+        ]
+        for fn in required_files:
+            self.assertTrue(os.path.exists(os.path.join(self.ROOT_DIR, "Source", fn)), f"Missing {fn}")
+
+        with open(os.path.join(self.ROOT_DIR, "Makefile"), "r", encoding="utf-8") as f:
+            mk = f.read()
+        for mfile in [x for x in required_files if x.endswith(".m")]:
+            self.assertIn(f"Source/{mfile}", mk)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlPanel.m"), "r", encoding="utf-8") as f:
+            psrc = f.read()
+        self.assertIn("ToolkitDebugSectionView", psrc)
+        self.assertIn("_debugView", psrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "ToolkitDebugExporter.m"), "r", encoding="utf-8") as f:
+            esrc = f.read()
+        for entry in (
+            "session_summary.json", "runtime_events.jsonl", "module_health.json",
+            "mapping_status.json", "error_summary.json", "build_info.json", "README.txt",
+        ):
+            self.assertIn(entry, esrc)
+
+        for mod_file in (
+            "Il2CppRuntimeBridge.m", "MultiChannelChatManager.m",
+            "HiddenRolesManager.m", "MiscThrowItemController.m",
+            "AdsEntitlementService.m", "AdsControlLifecycle.m",
+        ):
+            with open(os.path.join(self.ROOT_DIR, "Source", mod_file), "r", encoding="utf-8") as f:
+                self.assertIn("ToolkitDebugManager", f.read(), f"{mod_file} missing ToolkitDebugManager integration")
+
+    def test_ring_buffer_error_aggregation_debug_toggle_and_failure_codes(self):
+        class DebugSim:
+            def __init__(self, max_events=5):
+                self.max_events = max_events
+                self.debug_enabled = True
+                self.events = []
+                self.errors = 0
+                self.warnings = 0
+                self.histogram = {}
+                self.health = {}
+                self.last_failure = None
+
+            def record(self, mod, code, sev, detail=""):
+                if not self.debug_enabled and sev != "ERROR":
+                    self.health[mod] = (sev, code)
+                    return
+                if len(self.events) >= self.max_events:
+                    self.events.pop(0)
+                self.events.append((mod, code, sev, detail))
+                self.health[mod] = (sev, code)
+                if sev == "ERROR":
+                    self.errors += 1
+                    self.histogram[code] = self.histogram.get(code, 0) + 1
+                    self.last_failure = f"[{mod}] {code}"
+                elif sev == "WARN":
+                    self.warnings += 1
+
+        dbg = DebugSim(max_events=4)
+        for code in ("WAITING_FOR_IL2CPP", "CLASS_NOT_FOUND", "METHOD_NOT_FOUND", "SIGNATURE_MISMATCH", "INVALID_OBJECT"):
+            dbg.record("Runtime Bridge", code, "ERROR", code)
+        self.assertEqual(len(dbg.events), 4)  # Ring buffer capped at 4
+        self.assertEqual([e[1] for e in dbg.events], ["CLASS_NOT_FOUND", "METHOD_NOT_FOUND", "SIGNATURE_MISMATCH", "INVALID_OBJECT"])
+        self.assertEqual(dbg.errors, 5)
+        self.assertEqual(dbg.last_failure, "[Runtime Bridge] INVALID_OBJECT")
+
+        # Debug OFF skips INFO churn but still captures ERROR and updates health
+        dbg.debug_enabled = False
+        before = len(dbg.events)
+        dbg.record("Multi-Channel Chat", "LOBBY_IDLE", "INFO")
+        self.assertEqual(len(dbg.events), before)
+        self.assertEqual(dbg.health["Multi-Channel Chat"], ("INFO", "LOBBY_IDLE"))
+        dbg.record("Spam Throw Item", "VALIDATION_REJECTED", "ERROR")
+        self.assertEqual(len(dbg.events), before)  # popped oldest, still capped at 4
+        self.assertEqual(dbg.events[-1][1], "VALIDATION_REJECTED")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

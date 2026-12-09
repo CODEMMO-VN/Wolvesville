@@ -1,5 +1,6 @@
 #import "HiddenRolesManager.h"
 #import "ShowAllPlayerRolesController.h"
+#import "ToolkitDebugManager.h"
 
 @interface HiddenRolesManager ()
 @property (nonatomic, strong, readwrite) MatchStateTracker *matchTracker;
@@ -123,6 +124,17 @@
         }
 
         strongSelf.lastUpdated = [NSDate date];
+        NSString *roleCode = (error != nil) ? @"ROLE_FETCH_ERROR" : (strongSelf.matchTracker.currentMatchId.length == 0 ? @"LOBBY_IDLE" : @"ROLES_SYNCED");
+        [[ToolkitDebugManager sharedManager] recordModule:@"Show All Player Roles"
+                                                component:@"HiddenRolesManager"
+                                                   method:@"refreshTestDataWithCompletion:"
+                                                 category:@"ROLES"
+                                                     code:roleCode
+                                                 severity:(error ? ToolkitDiagnosticSeverityError : ToolkitDiagnosticSeverityInfo)
+                                             runtimeState:strongSelf.dataProvider.statusLabel ?: @"Unavailable"
+                                               matchState:[HiddenRolePlayerRecord labelForMatchState:state]
+                                                   result:[NSString stringWithFormat:@"cards=%lu", (unsigned long)[ShowAllPlayerRolesController sharedController].activeCardIndicatorCount]
+                                             errorDetails:error ? error.localizedDescription : nil];
         if (completion) {
             dispatch_async(dispatch_get_main_queue(), completion);
         }
