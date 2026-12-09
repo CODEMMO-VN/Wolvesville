@@ -41,10 +41,21 @@
 
 - (void)setShowAllPlayerRoles:(BOOL)showAllPlayerRoles {
     _showAllPlayerRoles = showAllPlayerRoles;
-    if (!showAllPlayerRoles) {
+    if (showAllPlayerRoles) {
+        __weak typeof(self) weakSelf = self;
+        [[ShowAllPlayerRolesController sharedController] startLiveSyncWithTickBlock:^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || !strongSelf.showAllPlayerRoles) {
+                [[ShowAllPlayerRolesController sharedController] stopLiveSync];
+                return;
+            }
+            [strongSelf refreshTestDataWithCompletion:nil];
+        }];
+        [self refreshTestDataWithCompletion:nil];
+    } else {
         [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
     }
-    [self.logger logEvent:(showAllPlayerRoles ? @"Show All Player Roles = ON" : @"Show All Player Roles = OFF (Card badges restored, session preserved)")];
+    [self.logger logEvent:(showAllPlayerRoles ? @"Show All Player Roles = ON (In-game card sync active)" : @"Show All Player Roles = OFF (Card badges restored)")];
 }
 
 - (void)refreshTestDataWithCompletion:(nullable void (^)(void))completion {

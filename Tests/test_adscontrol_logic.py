@@ -647,11 +647,14 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
         import os
         ctrl_h = os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.h")
         ctrl_m = os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m")
+        rend_h = os.path.join(self.ROOT_DIR, "Source", "PlayerCardRoleRenderer.h")
+        rend_m = os.path.join(self.ROOT_DIR, "Source", "PlayerCardRoleRenderer.m")
+        view_m = os.path.join(self.ROOT_DIR, "Source", "HiddenRolesSectionView.m")
         mgr_m = os.path.join(self.ROOT_DIR, "Source", "HiddenRolesManager.m")
         bridge_m = os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m")
         mk = os.path.join(self.ROOT_DIR, "Makefile")
 
-        for path in (ctrl_h, ctrl_m, mgr_m, bridge_m, mk):
+        for path in (ctrl_h, ctrl_m, rend_h, rend_m, view_m, mgr_m, bridge_m, mk):
             self.assertTrue(os.path.exists(path), f"Missing {path}")
 
         with open(bridge_m, "r", encoding="utf-8") as f:
@@ -668,11 +671,20 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
         with open(mgr_m, "r", encoding="utf-8") as f:
             msrc = f.read()
         self.assertIn("ShowAllPlayerRolesController", msrc)
+        self.assertIn("startLiveSyncWithTickBlock:", msrc)
         self.assertIn("clearAllCardIndicators", msrc)
         self.assertIn("applyWithEnabled:", msrc)
 
+        with open(view_m, "r", encoding="utf-8") as f:
+            vsrc = f.read()
+        # TEST tab must contain only the ON/OFF toggle, not a player-name/Unknown table
+        self.assertNotIn("UITableView", vsrc)
+        self.assertNotIn("Roles remain Unknown", vsrc)
+        self.assertIn("SHOW ALL PLAYER ROLES", vsrc)
+
         with open(mk, "r", encoding="utf-8") as f:
             mksrc = f.read()
+        self.assertIn("Source/PlayerCardRoleRenderer.m", mksrc)
         self.assertIn("Source/ShowAllPlayerRolesController.m", mksrc)
 
     def test_authorized_fixture_card_lifecycle_preserves_original_indicators(self):
