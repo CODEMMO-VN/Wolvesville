@@ -8,6 +8,9 @@
 @implementation Il2CppLiveAdsSnapshot
 @end
 
+@implementation Il2CppThrowItemDiagnosticSnapshot
+@end
+
 // Opaque IL2CPP C API types
 typedef struct Il2CppDomain Il2CppDomain;
 typedef struct Il2CppAssembly Il2CppAssembly;
@@ -34,6 +37,7 @@ typedef Il2CppObject *(*fn_il2cpp_runtime_invoke)(const MethodInfo *method, void
 typedef void *(*fn_il2cpp_object_unbox)(Il2CppObject *obj);
 typedef const uint16_t *(*fn_il2cpp_string_chars)(Il2CppString *str);
 typedef int32_t (*fn_il2cpp_string_length)(Il2CppString *str);
+typedef Il2CppString *(*fn_il2cpp_string_new)(const char *str);
 typedef uint32_t (*fn_il2cpp_array_length)(Il2CppArray *array);
 typedef uint32_t (*fn_il2cpp_array_object_header_size)(void);
 typedef Il2CppClass *(*fn_il2cpp_object_get_class)(Il2CppObject *obj);
@@ -61,6 +65,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
 @property (nonatomic, assign) fn_il2cpp_object_unbox p_object_unbox;
 @property (nonatomic, assign) fn_il2cpp_string_chars p_string_chars;
 @property (nonatomic, assign) fn_il2cpp_string_length p_string_length;
+@property (nonatomic, assign) fn_il2cpp_string_new p_string_new;
 @property (nonatomic, assign) fn_il2cpp_array_length p_array_length;
 @property (nonatomic, assign) fn_il2cpp_array_object_header_size p_array_object_header_size;
 @property (nonatomic, assign) fn_il2cpp_object_get_class p_object_get_class;
@@ -114,6 +119,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
     self.p_object_unbox = (fn_il2cpp_object_unbox)dlsym(handle, "il2cpp_object_unbox");
     self.p_string_chars = (fn_il2cpp_string_chars)dlsym(handle, "il2cpp_string_chars");
     self.p_string_length = (fn_il2cpp_string_length)dlsym(handle, "il2cpp_string_length");
+    self.p_string_new = (fn_il2cpp_string_new)dlsym(handle, "il2cpp_string_new");
     self.p_array_length = (fn_il2cpp_array_length)dlsym(handle, "il2cpp_array_length");
     self.p_array_object_header_size = (fn_il2cpp_array_object_header_size)dlsym(handle, "il2cpp_array_object_header_size");
     self.p_object_get_class = (fn_il2cpp_object_get_class)dlsym(handle, "il2cpp_object_get_class");
@@ -790,6 +796,162 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
         }
         [trackedCards removeAllObjects];
     }];
+}
+
+- (Il2CppThrowItemDiagnosticSnapshot *)inspectOrExecuteThrowItemWithEnabled:(BOOL)enabled
+                                                            targetSeatIndex:(NSInteger)targetSeatIdx
+                                               executeSingleAuthorizedThrow:(BOOL)executeThrow {
+    __block Il2CppThrowItemDiagnosticSnapshot *snap = [[Il2CppThrowItemDiagnosticSnapshot alloc] init];
+    snap.targetSeatIndex = targetSeatIdx;
+    if (!enabled) {
+        snap.diagnosticCode = ThrowItemDiagModuleDisabled;
+        snap.diagnosticDetail = @"MODULE_DISABLED: Spam Throw Item is OFF";
+        return snap;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            snap.il2cppLoaded = NO;
+            snap.diagnosticCode = ThrowItemDiagIl2CppNotReady;
+            snap.diagnosticDetail = @"IL2CPP_NOT_READY: UnityFramework IL2CPP symbols not loaded";
+            return;
+        }
+        snap.il2cppLoaded = YES;
+
+        Il2CppClass *portalClass = [strongSelf findClassNamespace:"" name:"RealTimeManagerPortal"];
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        Il2CppClass *itemClass = [strongSelf findClassNamespace:"" name:"ItemThrow"];
+        if (!portalClass || !inGameClass || !pcClass || !itemClass) {
+            snap.diagnosticCode = ThrowItemDiagClassNotResolved;
+            snap.diagnosticDetail = @"CLASS_NOT_RESOLVED: Missing RealTimeManagerPortal/InGameDataAdmin/PlayerController/ItemThrow";
+            return;
+        }
+
+        const MethodInfo *sendThrowMethod = strongSelf.p_class_get_method_from_name(portalClass, "SendThrowItem", 4);
+        if (!sendThrowMethod) {
+            snap.diagnosticCode = ThrowItemDiagMethodNotResolved;
+            snap.diagnosticDetail = @"METHOD_NOT_RESOLVED: RealTimeManagerPortal.SendThrowItem(4) missing";
+            return;
+        }
+
+        FieldInfo *itemField = strongSelf.p_class_get_field_from_name(inGameClass, "itemThrow");
+        FieldInfo *mineField = strongSelf.p_class_get_field_from_name(inGameClass, "playerControllerMine");
+        FieldInfo *rosterField = strongSelf.p_class_get_field_from_name(inGameClass, "lsPlayerController");
+        FieldInfo *seatField = strongSelf.p_class_get_field_from_name(pcClass, "SeatIndex");
+        FieldInfo *idField = strongSelf.p_class_get_field_from_name(itemClass, "item_id");
+        if (!itemField || !mineField || !rosterField || !seatField || !idField) {
+            snap.diagnosticCode = ThrowItemDiagFieldNotResolved;
+            snap.diagnosticDetail = @"FIELD_NOT_RESOLVED: Required ThrowItem/Match field missing";
+            return;
+        }
+
+        Il2CppObject *portalObj = [strongSelf findActiveUnityObjectOfClass:portalClass];
+        Il2CppObject *inGameObj = [strongSelf readObjectField:"_inGameDataAdmin" onObject:portalObj ofClass:portalClass];
+        if (!inGameObj) {
+            inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        }
+        if (!portalObj || !inGameObj || ![strongSelf isUnityObjectAlive:inGameObj] ||
+            [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            snap.inMatch = NO;
+            snap.diagnosticCode = ThrowItemDiagInvalidMatchState;
+            snap.diagnosticDetail = @"INVALID_MATCH_STATE: Portal or InGameDataAdmin inactive";
+            return;
+        }
+
+        int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        if (stage <= 0 || stage == 8 || stage == 10) {
+            snap.inMatch = NO;
+            snap.diagnosticCode = ThrowItemDiagInvalidMatchState;
+            snap.diagnosticDetail = [NSString stringWithFormat:@"INVALID_MATCH_STATE: gameStage=%d", stage];
+            return;
+        }
+        snap.inMatch = YES;
+
+        Il2CppObject *pcMine = [strongSelf readObjectField:"playerControllerMine" onObject:inGameObj ofClass:inGameClass];
+        int32_t localSeat = (pcMine && [strongSelf isUnityObjectAlive:pcMine])
+            ? [strongSelf readInt32Field:"SeatIndex" onObject:pcMine ofClass:pcClass fallback:0]
+            : 0;
+        snap.localSeatIndex = localSeat;
+        if (localSeat <= 0) {
+            snap.diagnosticCode = ThrowItemDiagInvalidMatchState;
+            snap.diagnosticDetail = @"INVALID_MATCH_STATE: Local player seat not assigned";
+            return;
+        }
+
+        // Check selected InGameDataAdmin.itemThrow or owned ThrowItemsModel.listThrowItems
+        Il2CppObject *itemObj = [strongSelf readObjectField:"itemThrow" onObject:inGameObj ofClass:inGameClass];
+        NSString *itemId = [strongSelf readStringField:"item_id" onObject:itemObj ofClass:itemClass];
+        NSString *itemName = [strongSelf readStringField:"tem_name" onObject:itemObj ofClass:itemClass];
+        int32_t owned = itemObj ? [strongSelf readInt32Field:"owned" onObject:itemObj ofClass:itemClass fallback:0] : 0;
+        int32_t qty = itemObj ? [strongSelf readInt32Field:"quantity" onObject:itemObj ofClass:itemClass fallback:0] : 0;
+        snap.selectedItemId = itemId;
+        snap.selectedItemName = itemName;
+        snap.ownedQuantity = MAX(owned, qty);
+
+        if (!itemObj || itemId.length == 0 || snap.ownedQuantity <= 0) {
+            snap.diagnosticCode = ThrowItemDiagItemNotAvailable;
+            snap.diagnosticDetail = @"ITEM_NOT_AVAILABLE: No owned/selected ItemThrow in InGameDataAdmin.itemThrow";
+            return;
+        }
+
+        // Validate targetSeatIdx exists in live lsPlayerController[]
+        BOOL targetFound = NO;
+        Il2CppObject *listObj = [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass];
+        if (listObj && targetSeatIdx >= 1 && targetSeatIdx <= 16) {
+            Il2CppArray *arr = (Il2CppArray *)listObj;
+            uint32_t len = MIN(strongSelf.p_array_length(arr), 32U);
+            uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32U;
+            Il2CppObject **elems = (Il2CppObject **)((uintptr_t)arr + hdr);
+            for (uint32_t i = 0; i < len; i++) {
+                Il2CppObject *pc = elems[i];
+                if (!pc || ![strongSelf isUnityObjectAlive:pc]) continue;
+                int32_t seat = [strongSelf readInt32Field:"SeatIndex" onObject:pc ofClass:pcClass fallback:0];
+                if (seat == (int32_t)targetSeatIdx) {
+                    targetFound = YES;
+                    break;
+                }
+            }
+        }
+        if (!targetFound) {
+            snap.diagnosticCode = ThrowItemDiagInvalidTarget;
+            snap.diagnosticDetail = [NSString stringWithFormat:@"INVALID_TARGET: Seat %ld not active in roster", (long)targetSeatIdx];
+            return;
+        }
+
+        if (!executeThrow) {
+            snap.diagnosticCode = ThrowItemDiagActionSucceeded;
+            snap.diagnosticDetail = [NSString stringWithFormat:@"READY: item=%@ (qty=%ld) seat %ld -> %ld",
+                                     itemId, (long)snap.ownedQuantity, (long)localSeat, (long)targetSeatIdx];
+            return;
+        }
+
+        if (!strongSelf.p_string_new) {
+            snap.diagnosticCode = ThrowItemDiagUnknownFailure;
+            snap.diagnosticDetail = @"UNKNOWN_FAILURE: il2cpp_string_new symbol missing";
+            return;
+        }
+        int32_t seatFromArg = localSeat;
+        int32_t seatToArg = (int32_t)targetSeatIdx;
+        Il2CppString *itemIdStr = strongSelf.p_string_new([itemId UTF8String]);
+        int32_t qtyArg = 1;
+        void *params[4] = { &seatFromArg, &seatToArg, itemIdStr, &qtyArg };
+        Il2CppObject *exc = NULL;
+        strongSelf.p_runtime_invoke(sendThrowMethod, portalObj, params, &exc);
+        if (exc) {
+            snap.actionInvoked = NO;
+            snap.diagnosticCode = ThrowItemDiagActionRejected;
+            snap.diagnosticDetail = @"ACTION_REJECTED: SendThrowItem raised managed exception";
+            return;
+        }
+        snap.actionInvoked = YES;
+        snap.diagnosticCode = ThrowItemDiagActionSucceeded;
+        snap.diagnosticDetail = [NSString stringWithFormat:@"ACTION_SUCCEEDED: SendThrowItem(%d -> %d, %@, 1)",
+                                 seatFromArg, seatToArg, itemId];
+    }];
+    return snap;
 }
 
 @end

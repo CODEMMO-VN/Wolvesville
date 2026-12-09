@@ -9,9 +9,24 @@ typedef NS_ENUM(NSInteger, MiscFeatureStatus) {
     MiscFeatureStatusError
 };
 
+typedef NS_ENUM(NSInteger, ThrowItemDiagnosticCode) {
+    ThrowItemDiagModuleDisabled = 0,
+    ThrowItemDiagIl2CppNotReady,
+    ThrowItemDiagClassNotResolved,
+    ThrowItemDiagMethodNotResolved,
+    ThrowItemDiagFieldNotResolved,
+    ThrowItemDiagInvalidMatchState,
+    ThrowItemDiagItemNotAvailable,
+    ThrowItemDiagInvalidTarget,
+    ThrowItemDiagActionRejected,
+    ThrowItemDiagActionSucceeded,
+    ThrowItemDiagUnknownFailure
+};
+
 @interface MiscModels : NSObject
 
 + (NSString *)labelForStatus:(MiscFeatureStatus)status;
++ (NSString *)labelForDiagnosticCode:(ThrowItemDiagnosticCode)code;
 
 @end
 

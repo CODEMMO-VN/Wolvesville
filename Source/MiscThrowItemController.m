@@ -1,10 +1,13 @@
 #import "MiscThrowItemController.h"
 #import "AdsDiagnosticLogger.h"
+#import "Il2CppRuntimeBridge.h"
 
 @interface MiscThrowItemController ()
 @property (nonatomic, assign, readwrite) BOOL enabled;
 @property (nonatomic, assign, readwrite) MiscFeatureStatus status;
+@property (nonatomic, assign, readwrite) ThrowItemDiagnosticCode lastDiagnosticCode;
 @property (nonatomic, copy, readwrite) NSString *detail;
+@property (nonatomic, strong, nullable) NSDate *lastDispatchDate;
 @end
 
 @implementation MiscThrowItemController
@@ -14,7 +17,8 @@
     if (self) {
         _enabled = NO;
         _status = MiscFeatureStatusDisabled;
-        _detail = @"Disabled";
+        _lastDiagnosticCode = ThrowItemDiagModuleDisabled;
+        _detail = @"MODULE_DISABLED: Spam Throw Item is OFF";
     }
     return self;
 }
@@ -23,22 +27,59 @@
     self.enabled = enabled;
     if (!enabled) {
         self.status = MiscFeatureStatusDisabled;
-        self.detail = @"Disabled (Stopped)";
-        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MISC" message:@"Spam Throw Item = OFF"];
+        self.lastDiagnosticCode = ThrowItemDiagModuleDisabled;
+        self.detail = @"MODULE_DISABLED: Disabled (Stopped)";
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW" message:@"Spam Throw Item = OFF"];
         return;
     }
-    self.status = MiscFeatureStatusUnavailable;
-    self.detail = [NSString stringWithFormat:@"Unavailable (No staging throw API; seatIdxTo=%ld)", (long)seatIdxTo];
-    [[AdsDiagnosticLogger sharedLogger] logCategory:@"MISC" message:[NSString stringWithFormat:@"Spam Throw Item = ON -> Unavailable (No staging throw API, seatIdxTo=%ld)", (long)seatIdxTo]];
+    [self runDiagnosticWithTargetSeat:seatIdxTo executeAuthorizedThrow:NO];
 }
 
 - (void)stopForReason:(NSString *)reason {
     if (self.enabled) {
         self.enabled = NO;
         self.status = MiscFeatureStatusDisabled;
-        self.detail = [NSString stringWithFormat:@"Stopped (%@)", reason ?: @"Reset"];
-        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MISC" message:[NSString stringWithFormat:@"Stopped Spam Throw Item: %@", reason ?: @"Reset"]];
+        self.lastDiagnosticCode = ThrowItemDiagModuleDisabled;
+        self.detail = [NSString stringWithFormat:@"MODULE_DISABLED: Stopped (%@)", reason ?: @"Reset"];
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW" message:[NSString stringWithFormat:@"Stopped Spam Throw Item: %@", reason ?: @"Reset"]];
     }
+}
+
+- (ThrowItemDiagnosticCode)runDiagnosticWithTargetSeat:(NSInteger)seatIdxTo executeAuthorizedThrow:(BOOL)execute {
+    if (!self.enabled) {
+        self.status = MiscFeatureStatusDisabled;
+        self.lastDiagnosticCode = ThrowItemDiagModuleDisabled;
+        self.detail = @"MODULE_DISABLED: Spam Throw Item is OFF";
+        return self.lastDiagnosticCode;
+    }
+
+    if (execute && self.lastDispatchDate && [[NSDate date] timeIntervalSinceDate:self.lastDispatchDate] < 1.0) {
+        self.status = MiscFeatureStatusError;
+        self.lastDiagnosticCode = ThrowItemDiagActionRejected;
+        self.detail = @"ACTION_REJECTED: Client cooldown (>= 1.0s) enforced";
+        return self.lastDiagnosticCode;
+    }
+
+    Il2CppThrowItemDiagnosticSnapshot *snap = [[Il2CppRuntimeBridge sharedBridge] inspectOrExecuteThrowItemWithEnabled:self.enabled
+                                                                                                         targetSeatIndex:seatIdxTo
+                                                                                            executeSingleAuthorizedThrow:execute];
+    self.lastDiagnosticCode = snap.diagnosticCode;
+    self.detail = snap.diagnosticDetail ?: [MiscModels labelForDiagnosticCode:snap.diagnosticCode];
+
+    if (snap.diagnosticCode == ThrowItemDiagActionSucceeded) {
+        if (execute && snap.actionInvoked) {
+            self.lastDispatchDate = [NSDate date];
+        }
+        self.status = MiscFeatureStatusEnabled;
+    } else if (snap.diagnosticCode == ThrowItemDiagIl2CppNotReady ||
+               snap.diagnosticCode == ThrowItemDiagInvalidMatchState ||
+               snap.diagnosticCode == ThrowItemDiagItemNotAvailable) {
+        self.status = MiscFeatureStatusUnavailable;
+    } else {
+        self.status = MiscFeatureStatusError;
+    }
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW" message:self.detail];
+    return self.lastDiagnosticCode;
 }
 
 - (MiscFeatureStatus)evaluateThrowSequenceWithOwned:(BOOL)owned
@@ -50,35 +91,48 @@
                                      requestedCount:(NSInteger)count {
     if (!self.enabled) {
         self.status = MiscFeatureStatusDisabled;
-        self.detail = @"Disabled";
+        self.lastDiagnosticCode = ThrowItemDiagModuleDisabled;
+        self.detail = @"MODULE_DISABLED";
         return self.status;
     }
     if (!online) {
         [self stopForReason:@"Network Offline"];
         self.status = MiscFeatureStatusError;
+        self.lastDiagnosticCode = ThrowItemDiagActionRejected;
         return self.status;
     }
     if (!matchActive) {
         [self stopForReason:@"Match Inactive"];
+        self.lastDiagnosticCode = ThrowItemDiagInvalidMatchState;
         return self.status;
     }
     if (!owned || quantity <= 0) {
         self.status = MiscFeatureStatusError;
-        self.detail = @"Error (Item not owned or zero inventory)";
+        self.lastDiagnosticCode = ThrowItemDiagItemNotAvailable;
+        self.detail = @"ITEM_NOT_AVAILABLE: Zero inventory or not owned";
+        return self.status;
+    }
+    if (seatIdxTo < 1 || seatIdxTo > 16) {
+        self.status = MiscFeatureStatusError;
+        self.lastDiagnosticCode = ThrowItemDiagInvalidTarget;
+        self.detail = @"INVALID_TARGET: seatIdxTo out of range 1..16";
         return self.status;
     }
     if (cooldown < 1.0) {
         self.status = MiscFeatureStatusError;
-        self.detail = @"Error (Cooldown >= 1.0s enforced)";
+        self.lastDiagnosticCode = ThrowItemDiagActionRejected;
+        self.detail = @"ACTION_REJECTED: Cooldown >= 1.0s enforced";
         return self.status;
     }
     if (count <= 0 || count > 5) {
         self.status = MiscFeatureStatusError;
-        self.detail = @"Error (Bounded max burst = 5)";
+        self.lastDiagnosticCode = ThrowItemDiagActionRejected;
+        self.detail = @"ACTION_REJECTED: Bounded max burst = 5";
         return self.status;
     }
-    self.status = MiscFeatureStatusUnavailable;
-    self.detail = [NSString stringWithFormat:@"Unavailable (Validated locally seatIdxTo=%ld, count=%ld; awaiting staging SendThrowItem)", (long)seatIdxTo, (long)count];
+    self.status = MiscFeatureStatusEnabled;
+    self.lastDiagnosticCode = ThrowItemDiagActionSucceeded;
+    self.detail = [NSString stringWithFormat:@"READY: seatIdxTo=%ld, count=%ld", (long)seatIdxTo, (long)count];
     return self.status;
 }
 

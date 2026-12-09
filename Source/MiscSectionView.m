@@ -6,11 +6,10 @@
 @property (nonatomic, strong) MiscManager *manager;
 @property (nonatomic, strong) UIView *cardView;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *primaryLabels;
-@property (nonatomic, strong) UISwitch *voiceDeadSwitch;
-@property (nonatomic, strong) UISwitch *voiceMutedSwitch;
-@property (nonatomic, strong) UILabel *idxToLabel;
-@property (nonatomic, strong) UISlider *idxToSlider;
+@property (nonatomic, strong) UILabel *targetSeatLabel;
+@property (nonatomic, strong) UISlider *targetSeatSlider;
 @property (nonatomic, strong) UISwitch *spamThrowSwitch;
+@property (nonatomic, strong) UIButton *triggerButton;
 @property (nonatomic, strong) UILabel *statusLabel;
 @end
 
@@ -43,48 +42,36 @@
     self.cardView.layer.borderWidth = 1.0;
     [self addSubview:self.cardView];
 
-    [self addLabel:@"MISC (STAGING TEST)"
-             frame:CGRectMake(12.0, 8.0, cardW - 24.0, 20.0)
-              font:[UIFont systemFontOfSize:11.0 weight:UIFontWeightBold]];
+    [self addLabel:@"SPAM THROW ITEM"
+             frame:CGRectMake(12.0, 10.0, cardW - 84.0, 22.0)
+              font:[UIFont systemFontOfSize:11.5 weight:UIFontWeightBold]];
 
-    [self addLabel:@"Voice Chat Khi Chet"
-             frame:CGRectMake(12.0, 34.0, cardW - 84.0, 22.0)
-              font:[UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium]];
-    self.voiceDeadSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    self.voiceDeadSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
-    self.voiceDeadSwitch.center = CGPointMake(cardW - 34.0, 45.0);
-    [self.voiceDeadSwitch addTarget:self action:@selector(handleVoiceDeadChanged:) forControlEvents:UIControlEventValueChanged];
-    [self.cardView addSubview:self.voiceDeadSwitch];
-
-    [self addLabel:@"Voice Chat Khi Bi Cam"
-             frame:CGRectMake(12.0, 62.0, cardW - 84.0, 22.0)
-              font:[UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium]];
-    self.voiceMutedSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    self.voiceMutedSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
-    self.voiceMutedSwitch.center = CGPointMake(cardW - 34.0, 73.0);
-    [self.voiceMutedSwitch addTarget:self action:@selector(handleVoiceMutedChanged:) forControlEvents:UIControlEventValueChanged];
-    [self.cardView addSubview:self.voiceMutedSwitch];
-
-    self.idxToLabel = [self addLabel:@"IdxTo (seatIdxTo): 1"
-                               frame:CGRectMake(12.0, 90.0, cardW - 24.0, 20.0)
-                                font:[UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium]];
-
-    self.idxToSlider = [[UISlider alloc] initWithFrame:CGRectMake(12.0, 110.0, cardW - 24.0, 22.0)];
-    self.idxToSlider.minimumValue = 1.0f;
-    self.idxToSlider.maximumValue = 16.0f;
-    [self.idxToSlider addTarget:self action:@selector(handleIdxToChanged:) forControlEvents:UIControlEventValueChanged];
-    [self.cardView addSubview:self.idxToSlider];
-
-    [self addLabel:@"Spam Throw Item"
-             frame:CGRectMake(12.0, 136.0, cardW - 84.0, 22.0)
-              font:[UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium]];
     self.spamThrowSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    self.spamThrowSwitch.transform = CGAffineTransformMakeScale(0.74, 0.74);
-    self.spamThrowSwitch.center = CGPointMake(cardW - 34.0, 147.0);
+    self.spamThrowSwitch.transform = CGAffineTransformMakeScale(0.76, 0.76);
+    self.spamThrowSwitch.center = CGPointMake(cardW - 34.0, 21.0);
     [self.spamThrowSwitch addTarget:self action:@selector(handleSpamThrowChanged:) forControlEvents:UIControlEventValueChanged];
     [self.cardView addSubview:self.spamThrowSwitch];
 
-    self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 162.0, cardW - 24.0, 24.0)];
+    self.targetSeatLabel = [self addLabel:@"Target Seat: 1"
+                                    frame:CGRectMake(12.0, 40.0, cardW - 24.0, 18.0)
+                                     font:[UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium]];
+
+    self.targetSeatSlider = [[UISlider alloc] initWithFrame:CGRectMake(12.0, 60.0, cardW - 24.0, 24.0)];
+    self.targetSeatSlider.minimumValue = 1.0f;
+    self.targetSeatSlider.maximumValue = 16.0f;
+    [self.targetSeatSlider addTarget:self action:@selector(handleTargetSeatChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.cardView addSubview:self.targetSeatSlider];
+
+    self.triggerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.triggerButton.frame = CGRectMake(12.0, 90.0, cardW - 24.0, 30.0);
+    [self.triggerButton setTitle:@"Validate & Throw (1x)" forState:UIControlStateNormal];
+    self.triggerButton.titleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
+    self.triggerButton.layer.cornerRadius = 8.0;
+    self.triggerButton.layer.borderWidth = 1.0;
+    [self.triggerButton addTarget:self action:@selector(handleTriggerPressed) forControlEvents:UIControlEventTouchUpInside];
+    [self.cardView addSubview:self.triggerButton];
+
+    self.statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 126.0, cardW - 24.0, 34.0)];
     self.statusLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
     self.statusLabel.numberOfLines = 2;
     [self.cardView addSubview:self.statusLabel];
@@ -97,42 +84,38 @@
         lbl.textColor = [AdsOverlayTheme textPrimaryColor];
     }
     self.statusLabel.textColor = [AdsOverlayTheme textSecondaryColor];
-    for (UISwitch *sw in @[self.voiceDeadSwitch, self.voiceMutedSwitch, self.spamThrowSwitch]) {
-        sw.onTintColor = [AdsOverlayTheme switchOnTintColor];
-        sw.thumbTintColor = [AdsOverlayTheme switchThumbColor];
-    }
-    self.idxToSlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
-    self.idxToSlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
+    self.spamThrowSwitch.onTintColor = [AdsOverlayTheme switchOnTintColor];
+    self.spamThrowSwitch.thumbTintColor = [AdsOverlayTheme switchThumbColor];
+    self.targetSeatSlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
+    self.targetSeatSlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
+    self.triggerButton.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
+    self.triggerButton.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
+    [self.triggerButton setTitleColor:[AdsOverlayTheme textPrimaryColor] forState:UIControlStateNormal];
 }
 
 - (void)render {
-    self.voiceDeadSwitch.on = self.manager.voiceDeadController.enabled;
-    self.voiceMutedSwitch.on = self.manager.voiceMutedController.enabled;
-    self.idxToSlider.value = (float)self.manager.idxToController.seatIdxTo;
-    self.idxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)self.manager.idxToController.seatIdxTo];
+    self.targetSeatSlider.value = (float)self.manager.settings.throwTargetSeatIndex;
+    self.targetSeatLabel.text = [NSString stringWithFormat:@"Target Seat: %ld", (long)self.manager.settings.throwTargetSeatIndex];
     self.spamThrowSwitch.on = self.manager.throwItemController.enabled;
+    self.triggerButton.enabled = self.manager.throwItemController.enabled;
+    self.triggerButton.alpha = self.manager.throwItemController.enabled ? 1.0 : 0.55;
     self.statusLabel.text = [self.manager summaryStatusText];
 }
 
-- (void)handleVoiceDeadChanged:(UISwitch *)sender {
-    [self.manager setVoiceWhenDeadEnabled:sender.isOn];
-    [self render];
-}
-
-- (void)handleVoiceMutedChanged:(UISwitch *)sender {
-    [self.manager setVoiceWhenMutedEnabled:sender.isOn];
-    [self render];
-}
-
-- (void)handleIdxToChanged:(UISlider *)sender {
+- (void)handleTargetSeatChanged:(UISlider *)sender {
     NSInteger rounded = (NSInteger)(sender.value + 0.5f);
     sender.value = (float)rounded;
-    [self.manager setIdxToSeatIndex:rounded];
-    self.idxToLabel.text = [NSString stringWithFormat:@"IdxTo (seatIdxTo): %ld", (long)self.manager.idxToController.seatIdxTo];
+    [self.manager setThrowTargetSeatIndex:rounded];
+    [self render];
 }
 
 - (void)handleSpamThrowChanged:(UISwitch *)sender {
     [self.manager setSpamThrowEnabled:sender.isOn];
+    [self render];
+}
+
+- (void)handleTriggerPressed {
+    [self.manager runThrowDiagnosticAndExecute:YES];
     [self render];
 }
 

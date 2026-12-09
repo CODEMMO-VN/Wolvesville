@@ -299,9 +299,9 @@
             hiddenRolesManager:(HiddenRolesManager *)hiddenRolesManager
                    miscManager:(MiscManager *)miscManager
          onShowAllRolesChanged:(nullable void (^)(BOOL enabled))onShowAllRolesChanged {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 622.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 266.0)];
 
-    _hiddenRolesView = [[HiddenRolesSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 412.0)
+    _hiddenRolesView = [[HiddenRolesSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 74.0)
                                                              manager:hiddenRolesManager];
     _hiddenRolesView.onShowAllToggled = onShowAllRolesChanged;
     __weak typeof(self) weakSelf = self;
@@ -316,7 +316,7 @@
     };
     [_testPage addSubview:_hiddenRolesView];
 
-    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 422.0, cardW, 190.0)
+    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 84.0, cardW, 170.0)
                                                manager:miscManager];
     [_testPage addSubview:_miscView];
 

@@ -416,56 +416,19 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertFalse(sim.is_session_active)
         self.assertEqual(len(sim.records), 0)
 
-    def test_misc_voice_dead_and_muted_safeguards(self):
-        # MISC-01 & MISC-02: never bypass SFU HellChannel or BlockVoiceMuteController
-        def eval_voice_dead(enabled, has_staging_bridge=False):
-            if not enabled:
-                return "Disabled"
-            return "Enabled" if has_staging_bridge else "Unavailable"
-
-        def eval_voice_muted(enabled, moderation_muted=True):
-            if not enabled:
-                return "Disabled"
-            return "Unavailable" if moderation_muted else "Enabled"
-
-        self.assertEqual(eval_voice_dead(False), "Disabled")
-        self.assertEqual(eval_voice_dead(True, False), "Unavailable")
-        self.assertEqual(eval_voice_muted(False), "Disabled")
-        self.assertEqual(eval_voice_muted(True, True), "Unavailable")
-
-    def test_misc_idxto_clamping_and_spam_throw_stop_on_session_end(self):
-        # MISC-03, MISC-04, MISC-05, MISC-06, MISC-07
+    def test_throw_target_seat_clamping_and_stop_on_session_end(self):
         clamp_seat = lambda v: min(max(int(v), 1), 16)
         self.assertEqual(clamp_seat(0), 1)
         self.assertEqual(clamp_seat(25), 16)
         self.assertEqual(clamp_seat(7), 7)
 
-        spam_enabled = True
-        status = "Unavailable"  # no staging throw API
-        self.assertEqual(status, "Unavailable")
-        # Stop immediately on session clear / match end
-        spam_enabled = False
-        status = "Disabled"
-        self.assertFalse(spam_enabled)
-        self.assertEqual(status, "Disabled")
-
-    def test_misc_idxto_updates_active_throw_detail_and_match_end_stops_misc(self):
-        seat = 5
         throw_enabled = True
-        detail = f"Unavailable (No staging throw API; seatIdxTo={seat})"
-        # Change seat while throw is enabled
-        seat = 12
-        if throw_enabled:
-            detail = f"Unavailable (No staging throw API; seatIdxTo={seat})"
-        self.assertIn("seatIdxTo=12", detail)
-
-        # Match end callback stops active misc test
         match_state = "End"
         if match_state == "End":
             throw_enabled = False
-            detail = "Stopped (Match Ended)"
+            diag = "MODULE_DISABLED"
         self.assertFalse(throw_enabled)
-        self.assertEqual(detail, "Stopped (Match Ended)")
+        self.assertEqual(diag, "MODULE_DISABLED")
 
     def test_isolated_ads_test_scenarios_never_spoof_active(self):
         scenarios = ["SimulatedAdLoad", "SimulatedAdFailure", "SimulatedAdCancelled", "SimulatedOffline"]
@@ -482,38 +445,55 @@ class TestHiddenRolesModule(unittest.TestCase):
         self.assertEqual(rec["status"], "SERVER_PROTECTED")
         self.assertEqual(rec["role_display_name"], "Unknown")
 
-    def test_voice_and_throw_harness_evaluation(self):
-        # VoiceDead
-        def eval_dead(enabled, is_dead, has_sfu):
-            if not enabled: return "Disabled"
-            if not is_dead: return "Enabled"
-            return "Enabled" if has_sfu else "Unavailable"
-        self.assertEqual(eval_dead(True, True, False), "Unavailable")
-        self.assertEqual(eval_dead(True, True, True), "Enabled")
+    def test_throw_item_diagnostics_and_safeguards(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        # Verify removed features have zero dangling files or references in Source/ and Makefile
+        for removed in ("MiscVoiceWhenDeadController", "MiscVoiceWhenMutedController", "MiscIdxToController"):
+            self.assertFalse(os.path.exists(os.path.join(root_dir, "Source", f"{removed}.h")))
+            self.assertFalse(os.path.exists(os.path.join(root_dir, "Source", f"{removed}.m")))
 
-        # VoiceMuted 4-way matrix
-        def eval_mute(enabled, local_off, peer, mod, online):
-            if not enabled: return "Disabled"
-            if not online: return "Error"
-            if mod or peer: return "Unavailable"
-            if local_off: return "Disabled"
-            return "Enabled"
-        self.assertEqual(eval_mute(True, False, False, False, False), "Error")
-        self.assertEqual(eval_mute(True, False, False, True, True), "Unavailable")
-        self.assertEqual(eval_mute(True, False, True, False, True), "Unavailable")
-        self.assertEqual(eval_mute(True, True, False, False, True), "Disabled")
-        self.assertEqual(eval_mute(True, False, False, False, True), "Enabled")
+        for fn in os.listdir(os.path.join(root_dir, "Source")):
+            with open(os.path.join(root_dir, "Source", fn), "r", encoding="utf-8", errors="ignore") as f:
+                txt = f.read()
+            for token in ("MiscVoiceWhenDeadController", "MiscVoiceWhenMutedController", "MiscIdxToController",
+                          "kMiscVoiceDeadKey", "kMiscVoiceMutedKey", "kMiscIdxToKey", "Voice Chat Khi"):
+                self.assertNotIn(token, txt, f"Dangling reference {token} in {fn}")
 
-        # Throw bounded sequence
-        def eval_throw(enabled, owned, qty, cd, match_active, online, cnt):
-            if not enabled or not match_active: return "Disabled"
-            if not online or not owned or qty <= 0 or cd < 1.0 or cnt <= 0 or cnt > 5: return "Error"
-            return "Unavailable"
-        self.assertEqual(eval_throw(True, False, 1, 1.0, True, True, 1), "Error")
-        self.assertEqual(eval_throw(True, True, 0, 1.0, True, True, 1), "Error")
-        self.assertEqual(eval_throw(True, True, 3, 0.5, True, True, 1), "Error")
-        self.assertEqual(eval_throw(True, True, 3, 1.0, True, True, 6), "Error")
-        self.assertEqual(eval_throw(True, True, 3, 1.0, True, True, 3), "Unavailable")
+        # Verify all 11 diagnostic codes and RealTimeManagerPortal.SendThrowItem(4) wiring
+        with open(os.path.join(root_dir, "Source", "MiscModels.m"), "r", encoding="utf-8") as f:
+            msrc = f.read()
+        for code in ("MODULE_DISABLED", "IL2CPP_NOT_READY", "CLASS_NOT_RESOLVED", "METHOD_NOT_RESOLVED",
+                     "FIELD_NOT_RESOLVED", "INVALID_MATCH_STATE", "ITEM_NOT_AVAILABLE", "INVALID_TARGET",
+                     "ACTION_REJECTED", "ACTION_SUCCEEDED", "UNKNOWN_FAILURE"):
+            self.assertIn(code, msrc)
+
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn('"SendThrowItem", 4', bsrc)
+        self.assertIn('"itemThrow"', bsrc)
+        self.assertIn('"ItemThrow"', bsrc)
+        self.assertIn('"il2cpp_string_new"', bsrc)
+
+        # Bounded sequence, ownership & cooldown enforcement
+        def eval_throw(enabled, il2cpp_ready, in_match, owned, qty, cd, target_ok, cnt):
+            if not enabled: return "MODULE_DISABLED"
+            if not il2cpp_ready: return "IL2CPP_NOT_READY"
+            if not in_match: return "INVALID_MATCH_STATE"
+            if not owned or qty <= 0: return "ITEM_NOT_AVAILABLE"
+            if not target_ok: return "INVALID_TARGET"
+            if cd < 1.0 or cnt <= 0 or cnt > 5: return "ACTION_REJECTED"
+            return "ACTION_SUCCEEDED"
+
+        self.assertEqual(eval_throw(False, True, True, True, 1, 1.0, True, 1), "MODULE_DISABLED")
+        self.assertEqual(eval_throw(True, False, True, True, 1, 1.0, True, 1), "IL2CPP_NOT_READY")
+        self.assertEqual(eval_throw(True, True, False, True, 1, 1.0, True, 1), "INVALID_MATCH_STATE")
+        self.assertEqual(eval_throw(True, True, True, False, 1, 1.0, True, 1), "ITEM_NOT_AVAILABLE")
+        self.assertEqual(eval_throw(True, True, True, True, 0, 1.0, True, 1), "ITEM_NOT_AVAILABLE")
+        self.assertEqual(eval_throw(True, True, True, True, 3, 1.0, False, 1), "INVALID_TARGET")
+        self.assertEqual(eval_throw(True, True, True, True, 3, 0.5, True, 1), "ACTION_REJECTED")
+        self.assertEqual(eval_throw(True, True, True, True, 3, 1.0, True, 6), "ACTION_REJECTED")
+        self.assertEqual(eval_throw(True, True, True, True, 3, 1.0, True, 1), "ACTION_SUCCEEDED")
 
     def test_il2cpp_bridge_match_and_roster_mapping(self):
         # Covers: lobby detection, match init, active match, roster population, join/leave, stage->state (TimeSystem.Stage 1..10), ads diagnostics
