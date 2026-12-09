@@ -29,6 +29,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)sharedBridge;
 - (Il2CppLiveMatchSnapshot *)captureLiveMatchSnapshot;
 - (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics;
+- (NSUInteger)applyPlayerCardRoleIndicatorsWithAuthorizedRoles:(NSDictionary<NSString *, NSNumber *> *)authorizedRoleCodesByPlayerId
+                                                 trackedCards:(NSMutableDictionary<NSString *, NSMutableDictionary *> *)trackedCards;
+- (void)clearTrackedPlayerCardRoleIndicators:(NSMutableDictionary<NSString *, NSMutableDictionary *> *)trackedCards;
 
 @end
 

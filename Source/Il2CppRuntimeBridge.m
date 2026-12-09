@@ -28,6 +28,7 @@ typedef const Il2CppType *(*fn_il2cpp_class_get_type)(Il2CppClass *klass);
 typedef Il2CppObject *(*fn_il2cpp_type_get_object)(const Il2CppType *type);
 typedef FieldInfo *(*fn_il2cpp_class_get_field_from_name)(Il2CppClass *klass, const char *name);
 typedef void (*fn_il2cpp_field_get_value)(Il2CppObject *obj, FieldInfo *field, void *value);
+typedef void (*fn_il2cpp_field_set_value)(Il2CppObject *obj, FieldInfo *field, void *value);
 typedef const MethodInfo *(*fn_il2cpp_class_get_method_from_name)(Il2CppClass *klass, const char *name, int argsCount);
 typedef Il2CppObject *(*fn_il2cpp_runtime_invoke)(const MethodInfo *method, void *obj, void **params, Il2CppObject **exc);
 typedef void *(*fn_il2cpp_object_unbox)(Il2CppObject *obj);
@@ -54,6 +55,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
 @property (nonatomic, assign) fn_il2cpp_type_get_object p_type_get_object;
 @property (nonatomic, assign) fn_il2cpp_class_get_field_from_name p_class_get_field_from_name;
 @property (nonatomic, assign) fn_il2cpp_field_get_value p_field_get_value;
+@property (nonatomic, assign) fn_il2cpp_field_set_value p_field_set_value;
 @property (nonatomic, assign) fn_il2cpp_class_get_method_from_name p_class_get_method_from_name;
 @property (nonatomic, assign) fn_il2cpp_runtime_invoke p_runtime_invoke;
 @property (nonatomic, assign) fn_il2cpp_object_unbox p_object_unbox;
@@ -106,6 +108,7 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
     self.p_type_get_object = (fn_il2cpp_type_get_object)dlsym(handle, "il2cpp_type_get_object");
     self.p_class_get_field_from_name = (fn_il2cpp_class_get_field_from_name)dlsym(handle, "il2cpp_class_get_field_from_name");
     self.p_field_get_value = (fn_il2cpp_field_get_value)dlsym(handle, "il2cpp_field_get_value");
+    self.p_field_set_value = (fn_il2cpp_field_set_value)dlsym(handle, "il2cpp_field_set_value");
     self.p_class_get_method_from_name = (fn_il2cpp_class_get_method_from_name)dlsym(handle, "il2cpp_class_get_method_from_name");
     self.p_runtime_invoke = (fn_il2cpp_runtime_invoke)dlsym(handle, "il2cpp_runtime_invoke");
     self.p_object_unbox = (fn_il2cpp_object_unbox)dlsym(handle, "il2cpp_object_unbox");
@@ -525,6 +528,240 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
                                  snap.adsAvailable ? @"YES" : @"NO"];
     }];
     return snap;
+}
+
+- (void)writeInt32Field:(const char *)fieldName value:(int32_t)val onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass {
+    if (!obj || !klass || !self.p_field_set_value) return;
+    FieldInfo *f = self.p_class_get_field_from_name(klass, fieldName);
+    if (!f) return;
+    self.p_field_set_value(obj, f, &val);
+}
+
+- (void)invokeVoidMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass {
+    if (!obj || !klass) return;
+    const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 0);
+    if (!m) return;
+    Il2CppObject *exc = NULL;
+    self.p_runtime_invoke(m, obj, NULL, &exc);
+}
+
+- (Il2CppObject *)invokeObjectMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass {
+    if (!obj || !klass) return NULL;
+    const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 0);
+    if (!m) return NULL;
+    Il2CppObject *exc = NULL;
+    Il2CppObject *ret = self.p_runtime_invoke(m, obj, NULL, &exc);
+    return exc ? NULL : ret;
+}
+
+- (void)invokeVoidMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass withObjectArg:(Il2CppObject *)arg {
+    if (!obj || !klass) return;
+    const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 1);
+    if (!m) return;
+    void *params[1] = { arg };
+    Il2CppObject *exc = NULL;
+    self.p_runtime_invoke(m, obj, params, &exc);
+}
+
+- (void)setGameObject:(Il2CppObject *)goObj active:(BOOL)active {
+    if (!goObj || ![self isUnityObjectAlive:goObj]) return;
+    Il2CppClass *goClass = [self findClassNamespace:"UnityEngine" name:"GameObject"];
+    if (!goClass) return;
+    const MethodInfo *m = self.p_class_get_method_from_name(goClass, "SetActive", 1);
+    if (!m) return;
+    uint8_t val = active ? 1 : 0;
+    void *params[1] = { &val };
+    Il2CppObject *exc = NULL;
+    self.p_runtime_invoke(m, goObj, params, &exc);
+}
+
+- (void)restoreTrackedCardEntry:(NSDictionary *)entry gameObjClass:(Il2CppClass *)goClass imageClass:(Il2CppClass *)imgClass {
+    if (!entry || [entry[@"originallyRevealed"] boolValue]) return;
+    Il2CppObject *maskObj = [entry[@"maskPtr"] pointerValue];
+    if (maskObj && [self isUnityObjectAlive:maskObj]) {
+        [self setGameObject:maskObj active:NO];
+    }
+    Il2CppObject *imgObj = [entry[@"imgPtr"] pointerValue];
+    Il2CppObject *origSprite = [entry[@"origSpritePtr"] pointerValue];
+    if (imgObj && imgClass && [self isUnityObjectAlive:imgObj]) {
+        if (!origSprite || [self isUnityObjectAlive:origSprite]) {
+            [self invokeVoidMethod:"set_sprite" onObject:imgObj ofClass:imgClass withObjectArg:origSprite];
+        }
+    }
+}
+
+- (NSUInteger)applyPlayerCardRoleIndicatorsWithAuthorizedRoles:(NSDictionary<NSString *, NSNumber *> *)authorizedRoleCodesByPlayerId
+                                                 trackedCards:(NSMutableDictionary<NSString *, NSMutableDictionary *> *)trackedCards {
+    __block NSUInteger activeCount = 0;
+    if (!trackedCards) return 0;
+
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            return;
+        }
+
+        Il2CppClass *goClass = [strongSelf findClassNamespace:"UnityEngine" name:"GameObject"];
+        Il2CppClass *imgClass = [strongSelf findClassNamespace:"UnityEngine.UI" name:"Image"];
+        Il2CppClass *portalClass = [strongSelf findClassNamespace:"" name:"RealTimeManagerPortal"];
+        Il2CppObject *portalObj = [strongSelf findActiveUnityObjectOfClass:portalClass];
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppObject *inGameObj = [strongSelf readObjectField:"_inGameDataAdmin" onObject:portalObj ofClass:portalClass];
+        if (!inGameObj && inGameClass) {
+            inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        }
+        if (inGameObj && ![strongSelf isUnityObjectAlive:inGameObj]) {
+            inGameObj = NULL;
+        }
+        if (inGameObj && [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            for (NSDictionary *entry in trackedCards.allValues) {
+                [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+            }
+            [trackedCards removeAllObjects];
+            return;
+        }
+
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
+        if (!pcClass || !pdClass || !goClass) return;
+
+        Il2CppArray *itemsArray = NULL;
+        uint32_t safeCount = 0;
+        Il2CppObject *listObj = inGameObj ? [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass] : NULL;
+        if (listObj) {
+            Il2CppClass *actualListClass = strongSelf.p_object_get_class(listObj);
+            FieldInfo *itemsField = actualListClass ? strongSelf.p_class_get_field_from_name(actualListClass, "_items") : NULL;
+            if (itemsField) {
+                int32_t listSize = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:actualListClass fallback:0];
+                itemsArray = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:listObj ofClass:actualListClass];
+                if (itemsArray && listSize > 0) {
+                    safeCount = (uint32_t)MIN((uint32_t)listSize, MIN(strongSelf.p_array_length(itemsArray), 32U));
+                }
+            } else {
+                itemsArray = (Il2CppArray *)listObj;
+                safeCount = MIN(strongSelf.p_array_length(itemsArray), 32U);
+            }
+        }
+        if (safeCount == 0) {
+            Il2CppArray *fallbackPCs = [strongSelf findAllUnityObjectsOfClass:pcClass];
+            if (fallbackPCs) {
+                itemsArray = fallbackPCs;
+                safeCount = MIN(strongSelf.p_array_length(fallbackPCs), 32U);
+            }
+        }
+
+        if (!itemsArray || safeCount == 0) {
+            for (NSDictionary *entry in trackedCards.allValues) {
+                [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+            }
+            [trackedCards removeAllObjects];
+            return;
+        }
+
+        uint32_t arrHdrSize = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32U;
+        Il2CppObject **elements = (Il2CppObject **)((uintptr_t)itemsArray + arrHdrSize);
+        NSMutableSet<NSString *> *liveKeys = [NSMutableSet setWithCapacity:safeCount];
+
+        for (uint32_t i = 0; i < safeCount; i++) {
+            Il2CppObject *pc = elements[i];
+            if (!pc || ![strongSelf isUnityObjectAlive:pc]) continue;
+
+            NSString *key = [NSString stringWithFormat:@"%p", pc];
+            [liveKeys addObject:key];
+
+            Il2CppObject *maskObj = [strongSelf readObjectField:"_goMaskRoleRevealed" onObject:pc ofClass:pcClass];
+            if (!maskObj || ![strongSelf isUnityObjectAlive:maskObj]) continue;
+            Il2CppObject *imgObj = [strongSelf readObjectField:"_imgRoleRevealed" onObject:pc ofClass:pcClass];
+
+            Il2CppObject *pd = [strongSelf readObjectField:"playerData" onObject:pc ofClass:pcClass];
+            NSString *pid = [strongSelf readStringField:"id" onObject:pd ofClass:pdClass];
+            int32_t liveRoleCode = pd ? [strongSelf readInt32Field:"roleCode" onObject:pd ofClass:pdClass fallback:0] : 0;
+
+            int32_t targetRoleCode = 0;
+            if (liveRoleCode > 1) {
+                targetRoleCode = liveRoleCode;
+            } else if (pid.length > 0 && authorizedRoleCodesByPlayerId[pid] != nil) {
+                targetRoleCode = [authorizedRoleCodesByPlayerId[pid] intValue];
+            }
+
+            BOOL currentlyActive = [strongSelf invokeBoolMethod:"get_activeSelf" onObject:maskObj ofClass:goClass fallback:NO];
+            NSMutableDictionary *entry = trackedCards[key];
+
+            if (targetRoleCode > 1) {
+                if (!entry) {
+                    if (currentlyActive) {
+                        entry = [@{
+                            @"originallyRevealed": @YES,
+                            @"roleCode": @(targetRoleCode)
+                        } mutableCopy];
+                    } else {
+                        Il2CppObject *origSprite = (imgObj && imgClass && [strongSelf isUnityObjectAlive:imgObj])
+                            ? [strongSelf invokeObjectMethod:"get_sprite" onObject:imgObj ofClass:imgClass]
+                            : NULL;
+                        entry = [@{
+                            @"originallyRevealed": @NO,
+                            @"roleCode": @(0),
+                            @"maskPtr": [NSValue valueWithPointer:maskObj],
+                            @"imgPtr": [NSValue valueWithPointer:imgObj],
+                            @"origSpritePtr": [NSValue valueWithPointer:origSprite]
+                        } mutableCopy];
+                    }
+                    trackedCards[key] = entry;
+                }
+
+                if ([entry[@"originallyRevealed"] boolValue]) {
+                    activeCount++;
+                    continue;
+                }
+
+                if ([entry[@"roleCode"] intValue] != targetRoleCode || !currentlyActive) {
+                    if (liveRoleCode <= 1 && pd) {
+                        // Temporarily apply authorized test fixture roleCode for ShowRevealRoleUI(), then restore immediately
+                        [strongSelf writeInt32Field:"roleCode" value:targetRoleCode onObject:pd ofClass:pdClass];
+                        [strongSelf invokeVoidMethod:"ShowRevealRoleUI" onObject:pc ofClass:pcClass];
+                        [strongSelf writeInt32Field:"roleCode" value:liveRoleCode onObject:pd ofClass:pdClass];
+                    } else {
+                        [strongSelf invokeVoidMethod:"ShowRevealRoleUI" onObject:pc ofClass:pcClass];
+                    }
+                    [strongSelf setGameObject:maskObj active:YES];
+                    entry[@"roleCode"] = @(targetRoleCode);
+                }
+                activeCount++;
+            } else if (entry && ![entry[@"originallyRevealed"] boolValue]) {
+                [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+                [trackedCards removeObjectForKey:key];
+            }
+        }
+
+        // Prune stale card keys no longer present in live roster
+        NSArray<NSString *> *allKeys = [trackedCards.allKeys copy];
+        for (NSString *k in allKeys) {
+            if (![liveKeys containsObject:k]) {
+                [strongSelf restoreTrackedCardEntry:trackedCards[k] gameObjClass:goClass imageClass:imgClass];
+                [trackedCards removeObjectForKey:k];
+            }
+        }
+    }];
+    return activeCount;
+}
+
+- (void)clearTrackedPlayerCardRoleIndicators:(NSMutableDictionary<NSString *, NSMutableDictionary *> *)trackedCards {
+    if (!trackedCards || trackedCards.count == 0) return;
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            [trackedCards removeAllObjects];
+            return;
+        }
+        Il2CppClass *goClass = [strongSelf findClassNamespace:"UnityEngine" name:"GameObject"];
+        Il2CppClass *imgClass = [strongSelf findClassNamespace:"UnityEngine.UI" name:"Image"];
+        for (NSDictionary *entry in trackedCards.allValues) {
+            [strongSelf restoreTrackedCardEntry:entry gameObjClass:goClass imageClass:imgClass];
+        }
+        [trackedCards removeAllObjects];
+    }];
 }
 
 @end

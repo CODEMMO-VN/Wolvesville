@@ -1,4 +1,5 @@
 #import "HiddenRolesManager.h"
+#import "ShowAllPlayerRolesController.h"
 
 @interface HiddenRolesManager ()
 @property (nonatomic, strong, readwrite) MatchStateTracker *matchTracker;
@@ -40,7 +41,10 @@
 
 - (void)setShowAllPlayerRoles:(BOOL)showAllPlayerRoles {
     _showAllPlayerRoles = showAllPlayerRoles;
-    [self.logger logEvent:(showAllPlayerRoles ? @"Show All Player Roles = ON" : @"Show All Player Roles = OFF (UI hidden, session preserved)")];
+    if (!showAllPlayerRoles) {
+        [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
+    }
+    [self.logger logEvent:(showAllPlayerRoles ? @"Show All Player Roles = ON" : @"Show All Player Roles = OFF (Card badges restored, session preserved)")];
 }
 
 - (void)refreshTestDataWithCompletion:(nullable void (^)(void))completion {
@@ -70,6 +74,7 @@
         if (state == HiddenRoleMatchStateEnd) {
             [strongSelf.repository clearAll];
             strongSelf.selectedPlayerId = nil;
+            [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
             if (strongSelf.onMatchEnded) {
                 dispatch_async(dispatch_get_main_queue(), strongSelf.onMatchEnded);
             }
@@ -83,8 +88,18 @@
                 [validated addObject:checked];
             }
             [strongSelf.repository replaceRecords:validated forMatchId:strongSelf.matchTracker.currentMatchId];
+            [[ShowAllPlayerRolesController sharedController] applyWithEnabled:strongSelf.showAllPlayerRoles
+                                                                      matchId:strongSelf.matchTracker.currentMatchId
+                                                                   matchState:strongSelf.matchTracker.currentState
+                                                                      records:validated];
         } else if (matchChanged) {
             [strongSelf.repository clearAll];
+            [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
+        } else {
+            [[ShowAllPlayerRolesController sharedController] applyWithEnabled:strongSelf.showAllPlayerRoles
+                                                                      matchId:strongSelf.matchTracker.currentMatchId
+                                                                   matchState:strongSelf.matchTracker.currentState
+                                                                      records:[strongSelf.repository allRecords]];
         }
 
         strongSelf.lastUpdated = [NSDate date];
@@ -97,6 +112,7 @@
 - (void)clearTestSession {
     [self.matchTracker resetSession];
     [self.repository clearAll];
+    [[ShowAllPlayerRolesController sharedController] clearAllCardIndicators];
     self.selectedPlayerId = nil;
     self.searchQuery = nil;
     self.lastUpdated = [NSDate date];

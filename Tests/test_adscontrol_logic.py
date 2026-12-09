@@ -637,5 +637,124 @@ class TestIl2CppForensicValidation(unittest.TestCase):
         self.assertFalse(any(r["metadata_token"] == "0xffffffff" for r in m_rows))
 
 
+class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
+    """Tests for in-game player-card role indicator module (ShowAllPlayerRolesController + Il2CppRuntimeBridge)."""
+
+    import os as _os
+    ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+
+    def test_module_and_bridge_wiring(self):
+        import os
+        ctrl_h = os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.h")
+        ctrl_m = os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m")
+        mgr_m = os.path.join(self.ROOT_DIR, "Source", "HiddenRolesManager.m")
+        bridge_m = os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m")
+        mk = os.path.join(self.ROOT_DIR, "Makefile")
+
+        for path in (ctrl_h, ctrl_m, mgr_m, bridge_m, mk):
+            self.assertTrue(os.path.exists(path), f"Missing {path}")
+
+        with open(bridge_m, "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn('"_goMaskRoleRevealed"', bsrc)
+        self.assertIn('"_imgRoleRevealed"', bsrc)
+        self.assertIn('"ShowRevealRoleUI"', bsrc)
+        self.assertIn('"get_activeSelf"', bsrc)
+        self.assertIn('"SetActive"', bsrc)
+        self.assertIn('"get_sprite"', bsrc)
+        self.assertIn('"set_sprite"', bsrc)
+        self.assertIn("originallyRevealed", bsrc)
+
+        with open(mgr_m, "r", encoding="utf-8") as f:
+            msrc = f.read()
+        self.assertIn("ShowAllPlayerRolesController", msrc)
+        self.assertIn("clearAllCardIndicators", msrc)
+        self.assertIn("applyWithEnabled:", msrc)
+
+        with open(mk, "r", encoding="utf-8") as f:
+            mksrc = f.read()
+        self.assertIn("Source/ShowAllPlayerRolesController.m", mksrc)
+
+    def test_authorized_fixture_card_lifecycle_preserves_original_indicators(self):
+        # Simulate 10 player cards: cards 9 & 10 originally revealed by game (originallyRevealed=True)
+        cards = {
+            f"seat_{i}": {
+                "player_id": f"p{i}",
+                "live_role_code": 2 if i in (9, 10) else (5 if i == 1 else 1),
+                "mask_active": (i in (9, 10)),
+                "sprite": f"spr_role_{2}" if i in (9, 10) else None,
+                "reveal_calls": 0,
+            }
+            for i in range(1, 11)
+        }
+        # Authorized test fixture provides roles for p1..p4; p5..p8 remain Unknown (1)
+        authorized_fixture = {"p1": 5, "p2": 16, "p3": 19, "p4": 21}
+        tracked = {}
+
+        def sync_cards(enabled, match_ended=False):
+            if not enabled or match_ended:
+                for k, entry in list(tracked.items()):
+                    if not entry["originallyRevealed"]:
+                        cards[k]["mask_active"] = False
+                        cards[k]["sprite"] = entry["orig_sprite"]
+                tracked.clear()
+                return sum(1 for c in cards.values() if c["mask_active"])
+
+            active_count = 0
+            for k, card in cards.items():
+                live = card["live_role_code"]
+                target = live if live > 1 else authorized_fixture.get(card["player_id"], 0)
+                if target > 1:
+                    if k not in tracked:
+                        tracked[k] = {
+                            "originallyRevealed": card["mask_active"],
+                            "roleCode": target if card["mask_active"] else 0,
+                            "orig_sprite": card["sprite"],
+                        }
+                    if not tracked[k]["originallyRevealed"] and (tracked[k]["roleCode"] != target or not card["mask_active"]):
+                        card["sprite"] = f"spr_role_{target}"
+                        card["mask_active"] = True
+                        card["reveal_calls"] += 1
+                        tracked[k]["roleCode"] = target
+                    active_count += 1
+                elif k in tracked and not tracked[k]["originallyRevealed"]:
+                    card["mask_active"] = False
+                    card["sprite"] = tracked[k]["orig_sprite"]
+                    del tracked[k]
+            return active_count
+
+        # 1. Enable: p1..p4 + game-revealed p9,p10 become active (6 badges); p5..p8 stay hidden (Unknown)
+        active = sync_cards(True)
+        self.assertEqual(active, 6)
+        self.assertTrue(cards["seat_1"]["mask_active"])
+        self.assertEqual(cards["seat_1"]["sprite"], "spr_role_5")
+        self.assertTrue(cards["seat_4"]["mask_active"])
+        self.assertEqual(cards["seat_4"]["sprite"], "spr_role_21")
+        self.assertFalse(cards["seat_5"]["mask_active"])
+        self.assertTrue(cards["seat_9"]["mask_active"])
+        self.assertEqual(cards["seat_9"]["reveal_calls"], 0)  # original game badge untouched
+
+        # 2. Repeated refresh: no duplicate ShowRevealRoleUI invocations
+        active2 = sync_cards(True)
+        self.assertEqual(active2, 6)
+        self.assertEqual(cards["seat_1"]["reveal_calls"], 1)
+        self.assertEqual(cards["seat_4"]["reveal_calls"], 1)
+
+        # 3. Disable toggle: restores p1..p4 to hidden, preserves p9 & p10 original game indicators
+        remaining = sync_cards(False)
+        self.assertEqual(remaining, 2)
+        self.assertFalse(cards["seat_1"]["mask_active"])
+        self.assertIsNone(cards["seat_1"]["sprite"])
+        self.assertFalse(cards["seat_4"]["mask_active"])
+        self.assertTrue(cards["seat_9"]["mask_active"])
+        self.assertTrue(cards["seat_10"]["mask_active"])
+
+        # 4. Re-enable then match ends: stale indicators removed cleanly
+        sync_cards(True)
+        sync_cards(True, match_ended=True)
+        self.assertEqual(len(tracked), 0)
+        self.assertFalse(cards["seat_1"]["mask_active"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

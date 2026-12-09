@@ -1,5 +1,6 @@
 #import "HiddenRolesSectionView.h"
 #import "HiddenRolesManager.h"
+#import "ShowAllPlayerRolesController.h"
 #import "AdsOverlayTheme.h"
 
 @interface HiddenRolesSectionView () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
@@ -190,8 +191,9 @@
         self.emptyLabel.text = @"SHOW ALL HIDDEN ROLES is OFF.\nRole table paused & hidden.";
         self.detailTextView.text = @"SHOW ALL HIDDEN ROLES is OFF. Turn ON to inspect roles & abilities.";
     } else {
-        self.playersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, Unknown: %@)",
-                                  vm.playerCountText, vm.verifiedCountText, vm.unknownCountText];
+        NSUInteger cardCount = [ShowAllPlayerRolesController sharedController].activeCardIndicatorCount;
+        self.playersLabel.text = [NSString stringWithFormat:@"Players: %@ (Verified: %@, CardBadges: %lu, Unknown: %@)",
+                                  vm.playerCountText, vm.verifiedCountText, (unsigned long)cardCount, vm.unknownCountText];
         self.visibleRecords = [self.manager visibleRecords];
         self.emptyLabel.hidden = (self.visibleRecords.count > 0);
         self.emptyLabel.text = @"No authorized role data available.\nRoles remain Unknown.";
