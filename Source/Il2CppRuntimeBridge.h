@@ -76,6 +76,7 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
                                           diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
 - (NSArray<AnonymousIdentityEntry *> *)inspectAndApplyAnonymousIdentityDisplayWithEnabled:(BOOL)enabled
                                                                          diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
+- (void)restoreAnonymousIdentityMaskIfNeeded;
 
 @end
 

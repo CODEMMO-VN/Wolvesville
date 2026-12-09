@@ -1472,13 +1472,33 @@ class TestAnonymousIdentityDisplay(unittest.TestCase):
             self.assertIn(obj, mk)
         self.assertNotIn("ToolkitDebugSectionView", mk)
 
+        with open(os.path.join(root_dir, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lc = f.read()
+        self.assertIn("[self.anonymousIdentityManager startWatcherIfNeeded];", lc)
+        self.assertIn("[self.anonymousIdentityManager stopWatcherForReason:@\"App Backgrounded\"];", lc)
+
+        with open(os.path.join(root_dir, "Source", "AnonymousIdentityManager.m"), "r", encoding="utf-8") as f:
+            am = f.read()
+        self.assertIn("restoreAnonymousIdentityMaskIfNeeded", am)
+
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            br = f.read()
+        for token in (
+            "isChatControllerUiReadyForReload:chatCtrl ofClass:chatCtrlClass",
+            "clearTrackedAnonHandlesLocked",
+            "restoreAnonymousIdentityMaskIfNeeded",
+            "rawSeat >= 0 && rawSeat < 32",
+            "sIdx >= 0 && sIdx < 32",
+        ):
+            self.assertIn(token, br)
+
     def test_12_anonymous_identity_resolution_and_lifecycle_scenarios(self):
         def resolve_sender(raw_seat, sender_id, roster_map, enabled):
             if not enabled:
                 return ("DEFAULT_OFF", None)
-            if raw_seat >= 0:
+            if 0 <= raw_seat < 32:
                 return ("RESOLVED", raw_seat + 1)
-            if sender_id and sender_id in roster_map and roster_map[sender_id] >= 0:
+            if sender_id and sender_id in roster_map and 0 <= roster_map[sender_id] < 32:
                 return ("RESOLVED", roster_map[sender_id] + 1)
             if sender_id:
                 return ("UNMAPPED", None)
@@ -1497,7 +1517,10 @@ class TestAnonymousIdentityDisplay(unittest.TestCase):
         self.assertEqual(resolve_sender(-1, "", roster, True), ("SERVER_MASKED", None))
         # 6. Sender ID not in roster (unmapped / left match)
         self.assertEqual(resolve_sender(-1, "p_left", roster, True), ("UNMAPPED", None))
-        # 7-12. Toggle OFF/ON preserves non-destructive resolution
+        # 7. Out-of-range seatIdx (>= 32) rejected and not resolved
+        self.assertEqual(resolve_sender(32, "", roster, True), ("SERVER_MASKED", None))
+        self.assertEqual(resolve_sender(999, "p_left", roster, True), ("UNMAPPED", None))
+        # 8-12. Toggle OFF/ON preserves non-destructive resolution
         self.assertEqual(resolve_sender(4, "p_jailer", roster, False), ("DEFAULT_OFF", None))
         self.assertEqual(resolve_sender(4, "p_jailer", roster, True), ("RESOLVED", 5))
 

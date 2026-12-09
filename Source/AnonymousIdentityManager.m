@@ -84,6 +84,7 @@ static NSString *const kAnonymousIdentityEnabledKey = @"com.heallios.adscontrol.
         [self refreshNow];
     } else {
         [self stopWatcherForReason:@"User OFF"];
+        [[Il2CppRuntimeBridge sharedBridge] restoreAnonymousIdentityMaskIfNeeded];
         self.recentEntries = @[];
         self.statusDetail = @"OFF (default chat display)";
     }

@@ -139,6 +139,7 @@
         [self ensureOverlayAttached];
         [self.chatManager startLiveSyncIfNeeded];
         [self.miscManager applyFirstNightCurtainRemovalIfNeeded];
+        [self.anonymousIdentityManager startWatcherIfNeeded];
         [self.anonymousIdentityManager refreshNow];
     });
 }

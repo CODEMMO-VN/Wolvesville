@@ -91,6 +91,8 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 @property (nonatomic, strong) NSMutableArray<NSString *> *trackedChatRowOrder;
 @property (nonatomic, assign) uintptr_t trackedChatControllerPtr;
 @property (nonatomic, assign) uintptr_t trackedChatListPtr;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *trackedAnonMsgHandles;
+@property (nonatomic, assign) uintptr_t trackedAnonChatControllerPtr;
 @end
 
 @implementation Il2CppRuntimeBridge
@@ -776,6 +778,32 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     if (!self.trackedChatRowOrder) {
         self.trackedChatRowOrder = [NSMutableArray array];
     }
+    if (!self.trackedAnonMsgHandles) {
+        self.trackedAnonMsgHandles = [NSMutableDictionary dictionary];
+    }
+}
+
+- (void)clearTrackedAnonHandlesLocked {
+    if (self.p_gchandle_free && self.trackedAnonMsgHandles.count > 0) {
+        for (NSNumber *handleNum in self.trackedAnonMsgHandles.allValues) {
+            uintptr_t handle = (uintptr_t)[handleNum unsignedLongLongValue];
+            if (handle != 0) {
+                self.p_gchandle_free(handle);
+            }
+        }
+    }
+    [self.trackedAnonMsgHandles removeAllObjects];
+    self.trackedAnonChatControllerPtr = 0;
+}
+
+- (BOOL)isChatControllerUiReadyForReload:(Il2CppObject *)chatCtrl ofClass:(Il2CppClass *)chatCtrlClass {
+    if (!chatCtrl || !chatCtrlClass) return NO;
+    Il2CppObject *scrollerObj = [self readObjectField:"_enhancedScroller" onObject:chatCtrl ofClass:chatCtrlClass];
+    Il2CppObject *chatCanvasObj = [self readObjectField:"_rectChatCanvas" onObject:chatCtrl ofClass:chatCtrlClass];
+    Il2CppObject *checkTxtObj = [self readObjectField:"_txtCheckTextSize" onObject:chatCtrl ofClass:chatCtrlClass];
+    return (scrollerObj != NULL && [self isUnityObjectAlive:scrollerObj] &&
+            chatCanvasObj != NULL && [self isUnityObjectAlive:chatCanvasObj] &&
+            checkTxtObj != NULL && [self isUnityObjectAlive:checkTxtObj]);
 }
 
 - (void)clearTrackedChatHandles {
@@ -1373,17 +1401,26 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             return;
         }
 
+        [strongSelf ensureChatTrackingStorage];
         Il2CppObject *chatCtrl = [strongSelf findActiveUnityObjectOfClass:chatCtrlClass];
         Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
         if (!chatCtrl || ![strongSelf isUnityObjectAlive:chatCtrl] ||
             !inGameObj || ![strongSelf isUnityObjectAlive:inGameObj] ||
             [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            [strongSelf clearTrackedAnonHandlesLocked];
             detail = @"INACTIVE_MATCH (Lobby)";
             return;
         }
 
+        if (strongSelf.trackedAnonChatControllerPtr != 0 &&
+            strongSelf.trackedAnonChatControllerPtr != (uintptr_t)chatCtrl) {
+            [strongSelf clearTrackedAnonHandlesLocked];
+        }
+        strongSelf.trackedAnonChatControllerPtr = (uintptr_t)chatCtrl;
+
         int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
         if (stage < 3 || stage > 7) {
+            [strongSelf clearTrackedAnonHandlesLocked];
             detail = [NSString stringWithFormat:@"STAGE_GUARD (stage=%d)", stage];
             return;
         }
@@ -1408,7 +1445,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
                     if (!pdObj) continue;
                     NSString *pid = [strongSelf readStringField:"id" onObject:pdObj ofClass:pdClass];
                     int32_t sIdx = [strongSelf readInt32Field:"seatIdx" onObject:pdObj ofClass:pdClass fallback:-1];
-                    if (pid.length > 0 && sIdx >= 0) {
+                    if (pid.length > 0 && sIdx >= 0 && sIdx < 32) {
                         playerIdToSeat[pid] = @(sIdx);
                     }
                 }
@@ -1468,10 +1505,13 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
                 }
 
                 NSInteger verifiedSeat = -1;
-                if (rawSeat >= 0) {
+                if (rawSeat >= 0 && rawSeat < 32) {
                     verifiedSeat = rawSeat;
                 } else if (senderId.length > 0 && playerIdToSeat[senderId] != nil) {
-                    verifiedSeat = [playerIdToSeat[senderId] integerValue];
+                    NSInteger mappedSeat = [playerIdToSeat[senderId] integerValue];
+                    if (mappedSeat >= 0 && mappedSeat < 32) {
+                        verifiedSeat = mappedSeat;
+                    }
                 }
 
                 AnonymousIdentityEntry *entry = [[AnonymousIdentityEntry alloc] init];
@@ -1488,6 +1528,15 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 
                     // Only unmask UI flag when valid non-negative seat was legitimately sent by server
                     if (isHideSeat && hideSeatField) {
+                        if (strongSelf.p_gchandle_new && strongSelf.p_gchandle_get_target && strongSelf.p_gchandle_free) {
+                            NSString *msgPtrKey = [NSString stringWithFormat:@"%p", msgObj];
+                            if (!strongSelf.trackedAnonMsgHandles[msgPtrKey]) {
+                                uintptr_t gc = strongSelf.p_gchandle_new(msgObj, false);
+                                if (gc != 0) {
+                                    strongSelf.trackedAnonMsgHandles[msgPtrKey] = @((unsigned long long)gc);
+                                }
+                            }
+                        }
                         uint8_t zero = 0;
                         strongSelf.p_field_set_value(msgObj, hideSeatField, &zero);
                         changedUiMask = YES;
@@ -1507,9 +1556,12 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             }
         }
 
-        if (changedUiMask) {
+        if (changedUiMask && [strongSelf isChatControllerUiReadyForReload:chatCtrl ofClass:chatCtrlClass]) {
             const MethodInfo *reloadMethod = strongSelf.p_class_get_method_from_name(chatCtrlClass, "Reload", 0);
-            if (reloadMethod) {
+            BOOL reloadValid = (reloadMethod != NULL &&
+                                (!strongSelf.p_method_is_generic || !strongSelf.p_method_is_generic(reloadMethod)) &&
+                                (!strongSelf.p_method_get_param_count || strongSelf.p_method_get_param_count(reloadMethod) == 0));
+            if (reloadValid) {
                 Il2CppObject *exc = NULL;
                 strongSelf.p_runtime_invoke(reloadMethod, chatCtrl, NULL, &exc);
             }
@@ -1521,6 +1573,59 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 
     if (detailOut) *detailOut = detail;
     return [entries copy];
+}
+
+- (void)restoreAnonymousIdentityMaskIfNeeded {
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.trackedAnonMsgHandles.count == 0) return;
+        if (![strongSelf ensureResolved] || !strongSelf.p_gchandle_get_target) {
+            [strongSelf clearTrackedAnonHandlesLocked];
+            return;
+        }
+
+        Il2CppClass *msgInGameClass = [strongSelf findClassNamespace:"" name:"MessageLogInGame"];
+        Il2CppClass *chatCtrlClass = [strongSelf findClassNamespace:"" name:"InGameChatLogController"];
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        FieldInfo *hideSeatField = msgInGameClass ? strongSelf.p_class_get_field_from_name(msgInGameClass, "isHideSeat") : NULL;
+
+        BOOL restoredAny = NO;
+        if (hideSeatField) {
+            uint8_t one = 1;
+            for (NSNumber *handleNum in strongSelf.trackedAnonMsgHandles.allValues) {
+                uintptr_t handle = (uintptr_t)[handleNum unsignedLongLongValue];
+                if (handle == 0) continue;
+                Il2CppObject *msgObj = strongSelf.p_gchandle_get_target(handle);
+                if (msgObj) {
+                    strongSelf.p_field_set_value(msgObj, hideSeatField, &one);
+                    restoredAny = YES;
+                }
+            }
+        }
+
+        [strongSelf clearTrackedAnonHandlesLocked];
+
+        if (restoredAny && chatCtrlClass && inGameClass) {
+            Il2CppObject *chatCtrl = [strongSelf findActiveUnityObjectOfClass:chatCtrlClass];
+            Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+            int32_t stage = inGameObj ? [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0] : 0;
+            if (chatCtrl && [strongSelf isUnityObjectAlive:chatCtrl] &&
+                inGameObj && [strongSelf isUnityObjectAlive:inGameObj] &&
+                ![strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO] &&
+                stage >= 3 && stage <= 7 &&
+                [strongSelf isChatControllerUiReadyForReload:chatCtrl ofClass:chatCtrlClass]) {
+                const MethodInfo *reloadMethod = strongSelf.p_class_get_method_from_name(chatCtrlClass, "Reload", 0);
+                BOOL reloadValid = (reloadMethod != NULL &&
+                                    (!strongSelf.p_method_is_generic || !strongSelf.p_method_is_generic(reloadMethod)) &&
+                                    (!strongSelf.p_method_get_param_count || strongSelf.p_method_get_param_count(reloadMethod) == 0));
+                if (reloadValid) {
+                    Il2CppObject *exc = NULL;
+                    strongSelf.p_runtime_invoke(reloadMethod, chatCtrl, NULL, &exc);
+                }
+            }
+        }
+    }];
 }
 
 @end

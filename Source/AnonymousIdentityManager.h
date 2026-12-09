@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onStateUpdated)(void);
 
 - (void)setAnonymousIdentityEnabled:(BOOL)enabled;
+- (void)startWatcherIfNeeded;
 - (void)refreshNow;
 - (void)stopWatcherForReason:(NSString *)reason;
 - (NSString *)summaryStatusText;
