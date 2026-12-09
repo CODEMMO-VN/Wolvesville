@@ -8,6 +8,7 @@
 @property (nonatomic, strong, readwrite) MiscThrowItemController *throwItemController;
 @property (nonatomic, copy, readwrite) NSString *curtainStatusDetail;
 @property (nonatomic, strong, nullable) dispatch_source_t curtainWatchTimer;
+@property (nonatomic, copy) NSArray<ThrowItemCatalogEntry *> *cachedAvailableItems;
 @end
 
 @implementation MiscManager
@@ -17,8 +18,12 @@
     if (self) {
         _settings = [[MiscSettings alloc] init];
         _throwItemController = [[MiscThrowItemController alloc] init];
+        _cachedAvailableItems = @[];
         _curtainStatusDetail = _settings.removeFirstNightCurtainEnabled ? @"CURTAIN_ARMED" : @"CURTAIN_OFF";
-        [_throwItemController applyEnabled:_settings.spamThrowEnabled targetSeatIdx:_settings.throwTargetSeatIndex];
+        [_throwItemController applyEnabled:_settings.spamThrowEnabled
+                             targetSeatIdx:_settings.throwTargetSeatIndex
+                            selectedItemId:_settings.selectedThrowItemId
+                           intervalSeconds:_settings.spamIntervalSeconds];
         if (_settings.removeFirstNightCurtainEnabled) {
             [self startCurtainWatcherIfNeeded];
         }
@@ -33,13 +38,60 @@
 - (void)setThrowTargetSeatIndex:(NSInteger)seatIdxTo {
     self.settings.throwTargetSeatIndex = seatIdxTo;
     if (self.throwItemController.enabled) {
-        [self.throwItemController applyEnabled:YES targetSeatIdx:self.settings.throwTargetSeatIndex];
+        [self.throwItemController applyEnabled:YES
+                                 targetSeatIdx:self.settings.throwTargetSeatIndex
+                                selectedItemId:self.settings.selectedThrowItemId
+                               intervalSeconds:self.settings.spamIntervalSeconds];
     }
 }
 
 - (void)setSpamThrowEnabled:(BOOL)enabled {
     self.settings.spamThrowEnabled = enabled;
-    [self.throwItemController applyEnabled:enabled targetSeatIdx:self.settings.throwTargetSeatIndex];
+    if (enabled) {
+        [self refreshAvailableThrowItems];
+    }
+    [self.throwItemController applyEnabled:enabled
+                             targetSeatIdx:self.settings.throwTargetSeatIndex
+                            selectedItemId:self.settings.selectedThrowItemId
+                           intervalSeconds:self.settings.spamIntervalSeconds];
+}
+
+- (void)setSelectedThrowItemId:(NSString *)itemId {
+    self.settings.selectedThrowItemId = itemId ?: @"";
+    [self.throwItemController updateSelectedItemId:self.settings.selectedThrowItemId];
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW"
+                                            message:[NSString stringWithFormat:@"Selected throw item = %@",
+                                                     self.settings.selectedThrowItemId.length > 0 ? self.settings.selectedThrowItemId : @"Auto"]];
+}
+
+- (void)setSpamIntervalSeconds:(NSTimeInterval)intervalSeconds {
+    self.settings.spamIntervalSeconds = intervalSeconds;
+    [self.throwItemController updateIntervalSeconds:self.settings.spamIntervalSeconds];
+}
+
+- (void)resetSpamIntervalDefault {
+    [self.settings resetSpamIntervalDefault];
+    [self.throwItemController updateIntervalSeconds:self.settings.spamIntervalSeconds];
+}
+
+- (NSArray<ThrowItemCatalogEntry *> *)refreshAvailableThrowItems {
+    NSArray<ThrowItemCatalogEntry *> *items = [[Il2CppRuntimeBridge sharedBridge] fetchAvailableThrowItems];
+    self.cachedAvailableItems = items ?: @[];
+    return self.cachedAvailableItems;
+}
+
+- (NSString *)selectedItemSummaryText {
+    NSString *selId = self.settings.selectedThrowItemId;
+    if (selId.length == 0) {
+        ThrowItemCatalogEntry *first = self.cachedAvailableItems.firstObject;
+        return first ? [NSString stringWithFormat:@"Auto: %@", [first displayLabel]] : @"Auto (Game Selected / Owned)";
+    }
+    for (ThrowItemCatalogEntry *entry in self.cachedAvailableItems) {
+        if ([entry.itemId isEqualToString:selId]) {
+            return [entry displayLabel];
+        }
+    }
+    return [NSString stringWithFormat:@"%@ (Unverified/Re-select)", selId];
 }
 
 - (void)startCurtainWatcherIfNeeded {
@@ -135,8 +187,9 @@
 }
 
 - (NSString *)summaryStatusText {
-    return [NSString stringWithFormat:@"[%@] %@",
+    return [NSString stringWithFormat:@"[%@] %@ | %@",
             [MiscModels labelForDiagnosticCode:self.throwItemController.lastDiagnosticCode],
+            [MiscModels labelForSendStage:self.throwItemController.lastSendStage],
             self.throwItemController.detail ?: @"Idle"];
 }
 

@@ -7,7 +7,10 @@
 @property (nonatomic, assign, readwrite) BOOL enabled;
 @property (nonatomic, assign, readwrite) MiscFeatureStatus status;
 @property (nonatomic, assign, readwrite) ThrowItemDiagnosticCode lastDiagnosticCode;
+@property (nonatomic, assign, readwrite) ThrowItemSendStage lastSendStage;
 @property (nonatomic, copy, readwrite) NSString *detail;
+@property (nonatomic, copy, readwrite) NSString *activeItemId;
+@property (nonatomic, assign, readwrite) NSTimeInterval intervalSeconds;
 @property (nonatomic, strong, nullable) NSDate *lastDispatchDate;
 @property (nonatomic, strong, nullable) NSTimer *autoThrowTimer;
 @property (nonatomic, assign) NSInteger activeTargetSeatIdx;
@@ -21,7 +24,10 @@
         _enabled = NO;
         _status = MiscFeatureStatusDisabled;
         _lastDiagnosticCode = ThrowItemDiagModuleDisabled;
+        _lastSendStage = ThrowItemStageIdle;
         _detail = @"MODULE_DISABLED: Spam Throw Item is OFF";
+        _activeItemId = @"";
+        _intervalSeconds = 1.5;
     }
     return self;
 }
@@ -39,11 +45,12 @@
 
 - (void)startAutoThrowTimerIfNeeded {
     if (!self.enabled || self.autoThrowTimer) return;
+    NSTimeInterval interval = MIN(MAX(self.intervalSeconds, 0.5), 5.0);
     __weak typeof(self) weakSelf = self;
     dispatch_block_t schedule = ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf || !strongSelf.enabled || strongSelf.autoThrowTimer) return;
-        strongSelf.autoThrowTimer = [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer * _Nonnull timer) {
+        strongSelf.autoThrowTimer = [NSTimer scheduledTimerWithTimeInterval:interval repeats:YES block:^(NSTimer * _Nonnull timer) {
             __strong typeof(weakSelf) innerSelf = weakSelf;
             if (!innerSelf || !innerSelf.enabled) {
                 [timer invalidate];
@@ -53,6 +60,9 @@
                                                            executeAuthorizedThrow:YES];
             if (code == ThrowItemDiagInvalidMatchState) {
                 [innerSelf stopForReason:@"Match Inactive"];
+            }
+            if (innerSelf.onStateUpdated) {
+                innerSelf.onStateUpdated();
             }
         }];
     };
@@ -64,12 +74,25 @@
 }
 
 - (void)applyEnabled:(BOOL)enabled targetSeatIdx:(NSInteger)seatIdxTo {
+    [self applyEnabled:enabled
+         targetSeatIdx:seatIdxTo
+        selectedItemId:self.activeItemId
+       intervalSeconds:self.intervalSeconds];
+}
+
+- (void)applyEnabled:(BOOL)enabled
+       targetSeatIdx:(NSInteger)seatIdxTo
+      selectedItemId:(nullable NSString *)itemId
+     intervalSeconds:(NSTimeInterval)intervalSeconds {
     self.enabled = enabled;
     self.activeTargetSeatIdx = seatIdxTo;
+    self.activeItemId = itemId ?: @"";
+    self.intervalSeconds = MIN(MAX(intervalSeconds, 0.5), 5.0);
     if (!enabled) {
         [self stopAutoThrowTimer];
         self.status = MiscFeatureStatusDisabled;
         self.lastDiagnosticCode = ThrowItemDiagModuleDisabled;
+        self.lastSendStage = ThrowItemStageIdle;
         self.detail = @"MODULE_DISABLED: Disabled (Stopped)";
         [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW" message:@"Spam Throw Item = OFF"];
         [[ToolkitDebugManager sharedManager] recordModule:@"Spam Throw Item"
@@ -84,8 +107,26 @@
                                              errorDetails:nil];
         return;
     }
+    [self stopAutoThrowTimer];
     [self runDiagnosticWithTargetSeat:seatIdxTo executeAuthorizedThrow:NO];
     [self startAutoThrowTimerIfNeeded];
+}
+
+- (void)updateIntervalSeconds:(NSTimeInterval)intervalSeconds {
+    NSTimeInterval clamped = MIN(MAX(intervalSeconds, 0.5), 5.0);
+    if (fabs(self.intervalSeconds - clamped) < 0.01) return;
+    self.intervalSeconds = clamped;
+    if (self.enabled) {
+        [self stopAutoThrowTimer];
+        [self startAutoThrowTimerIfNeeded];
+    }
+}
+
+- (void)updateSelectedItemId:(nullable NSString *)itemId {
+    self.activeItemId = itemId ?: @"";
+    if (self.enabled) {
+        [self runDiagnosticWithTargetSeat:self.activeTargetSeatIdx executeAuthorizedThrow:NO];
+    }
 }
 
 - (void)stopForReason:(NSString *)reason {
@@ -107,21 +148,28 @@
         return self.lastDiagnosticCode;
     }
 
-    if (execute && self.lastDispatchDate && [[NSDate date] timeIntervalSinceDate:self.lastDispatchDate] < 1.0) {
+    NSTimeInterval minCooldown = MAX(0.4, self.intervalSeconds * 0.8);
+    if (execute && self.lastDispatchDate && [[NSDate date] timeIntervalSinceDate:self.lastDispatchDate] < minCooldown) {
         self.status = MiscFeatureStatusError;
         self.lastDiagnosticCode = ThrowItemDiagActionRejected;
-        self.detail = @"ACTION_REJECTED: Client cooldown (>= 1.0s) enforced";
+        self.lastSendStage = ThrowItemStageRejected;
+        self.detail = [NSString stringWithFormat:@"ACTION_REJECTED: Client cooldown (>= %.1fs) enforced", minCooldown];
         return self.lastDiagnosticCode;
     }
 
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW"
-                                            message:[NSString stringWithFormat:@"Step 1-2: Module=ON | TargetSeat=%ld | Mode=%@",
-                                                     (long)seatIdxTo, execute ? @"Execute(1x)" : @"ValidateOnly"]];
+                                            message:[NSString stringWithFormat:@"Step 1-2: Module=ON | TargetSeat=%ld | Item=%@ | Interval=%.1fs | Mode=%@",
+                                                     (long)seatIdxTo,
+                                                     self.activeItemId.length > 0 ? self.activeItemId : @"Auto",
+                                                     self.intervalSeconds,
+                                                     execute ? @"Execute(1x)" : @"ValidateOnly"]];
 
     Il2CppThrowItemDiagnosticSnapshot *snap = [[Il2CppRuntimeBridge sharedBridge] inspectOrExecuteThrowItemWithEnabled:self.enabled
                                                                                                          targetSeatIndex:seatIdxTo
+                                                                                                          selectedItemId:self.activeItemId
                                                                                             executeSingleAuthorizedThrow:execute];
     self.lastDiagnosticCode = snap.diagnosticCode;
+    self.lastSendStage = snap.sendStage;
     self.detail = snap.diagnosticDetail ?: [MiscModels labelForDiagnosticCode:snap.diagnosticCode];
 
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW"

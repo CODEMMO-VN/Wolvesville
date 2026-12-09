@@ -13,6 +13,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)setThrowTargetSeatIndex:(NSInteger)seatIdxTo;
 - (void)setSpamThrowEnabled:(BOOL)enabled;
+- (void)setSelectedThrowItemId:(NSString *)itemId;
+- (void)setSpamIntervalSeconds:(NSTimeInterval)intervalSeconds;
+- (void)resetSpamIntervalDefault;
+- (NSArray<ThrowItemCatalogEntry *> *)refreshAvailableThrowItems;
+- (NSString *)selectedItemSummaryText;
 - (void)setRemoveFirstNightCurtainEnabled:(BOOL)enabled;
 - (BOOL)applyFirstNightCurtainRemovalIfNeeded;
 - (void)stopCurtainWatcherForReason:(NSString *)reason;

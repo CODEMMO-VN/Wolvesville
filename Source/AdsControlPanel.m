@@ -318,21 +318,21 @@
                    chatManager:(MultiChannelChatManager *)chatManager
               outToHomeManager:(F002OutToHomeManager *)outToHomeManager
       anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 648.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 748.0)];
 
-    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 204.0)
+    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 304.0)
                                                manager:miscManager];
     [_testPage addSubview:_miscView];
 
-    _outToHomeView = [[F002OutToHomeSectionView alloc] initWithFrame:CGRectMake(pad, 214.0, cardW, 112.0)
+    _outToHomeView = [[F002OutToHomeSectionView alloc] initWithFrame:CGRectMake(pad, 314.0, cardW, 112.0)
                                                               manager:outToHomeManager];
     [_testPage addSubview:_outToHomeView];
 
-    _anonymousIdentityView = [[AnonymousIdentitySectionView alloc] initWithFrame:CGRectMake(pad, 332.0, cardW, 80.0)
+    _anonymousIdentityView = [[AnonymousIdentitySectionView alloc] initWithFrame:CGRectMake(pad, 432.0, cardW, 80.0)
                                                                          manager:anonymousIdentityManager];
     [_testPage addSubview:_anonymousIdentityView];
 
-    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 418.0, cardW, 218.0)
+    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 518.0, cardW, 218.0)
                                                                        manager:chatManager];
     [_testPage addSubview:_multiChannelChatView];
 
@@ -410,7 +410,7 @@
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
     else if (idx == 4) {
-        contentH = 648.0;
+        contentH = 748.0;
         [self.miscView render];
         [self.outToHomeView render];
         [self.anonymousIdentityView render];

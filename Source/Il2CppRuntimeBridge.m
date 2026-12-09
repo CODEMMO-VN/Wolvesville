@@ -554,11 +554,111 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     }
 }
 
+- (nullable ThrowItemCatalogEntry *)catalogEntryFromItemThrowObj:(Il2CppObject *)itemObj itemClass:(Il2CppClass *)itemClass {
+    if (!itemObj || !itemClass) return nil;
+    BOOL isGift = [self readBoolField:"isGift" onObject:itemObj ofClass:itemClass fallback:NO];
+    if (isGift) return nil;
+    NSString *itemId = [self readStringField:"item_id" onObject:itemObj ofClass:itemClass];
+    if (itemId.length == 0) return nil;
+    int32_t owned = [self readInt32Field:"owned" onObject:itemObj ofClass:itemClass fallback:0];
+    int32_t qty = [self readInt32Field:"quantity" onObject:itemObj ofClass:itemClass fallback:0];
+    if (MAX(owned, qty) <= 0) return nil;
+
+    ThrowItemCatalogEntry *entry = [[ThrowItemCatalogEntry alloc] init];
+    entry.itemId = itemId;
+    entry.itemName = [self readStringField:"tem_name" onObject:itemObj ofClass:itemClass] ?: itemId;
+    entry.itemInstanceId = [self readStringField:"itemInstanceID" onObject:itemObj ofClass:itemClass] ?: @"";
+    entry.owned = owned;
+    entry.quantity = qty;
+    entry.isGift = NO;
+    return entry;
+}
+
+- (NSArray<ThrowItemCatalogEntry *> *)collectAvailableThrowItemsLockedWithInGameObj:(nullable Il2CppObject *)inGameObj
+                                                                       inGameClass:(nullable Il2CppClass *)inGameClass
+                                                                         itemClass:(Il2CppClass *)itemClass
+                                                                     modelCheckedOut:(BOOL *)modelCheckedOut
+                                                                   modelListCountOut:(NSInteger *)modelListCountOut {
+    NSMutableArray<ThrowItemCatalogEntry *> *results = [NSMutableArray array];
+    NSMutableSet<NSString *> *seenIds = [NSMutableSet set];
+    if (modelCheckedOut) *modelCheckedOut = NO;
+    if (modelListCountOut) *modelListCountOut = 0;
+    if (!itemClass) return results;
+
+    if (inGameObj && inGameClass) {
+        Il2CppObject *selectedObj = [self readObjectField:"itemThrow" onObject:inGameObj ofClass:inGameClass];
+        ThrowItemCatalogEntry *selectedEntry = [self catalogEntryFromItemThrowObj:selectedObj itemClass:itemClass];
+        if (selectedEntry) {
+            [results addObject:selectedEntry];
+            [seenIds addObject:selectedEntry.itemId];
+        }
+    }
+
+    Il2CppClass *throwModelClass = [self findClassNamespace:"" name:"ThrowItemsModel"];
+    Il2CppObject *throwModelObj = throwModelClass ? [self findActiveUnityObjectOfClass:throwModelClass] : NULL;
+    Il2CppObject *throwListObj = (throwModelObj && [self isUnityObjectAlive:throwModelObj])
+        ? [self readObjectField:"listThrowItems" onObject:throwModelObj ofClass:throwModelClass]
+        : NULL;
+    if (throwListObj) {
+        if (modelCheckedOut) *modelCheckedOut = YES;
+        Il2CppClass *listCls = self.p_object_get_class(throwListObj);
+        int32_t listSize = [self readInt32Field:"_size" onObject:throwListObj ofClass:listCls fallback:0];
+        Il2CppArray *listItems = (Il2CppArray *)[self readObjectField:"_items" onObject:throwListObj ofClass:listCls];
+        if (listItems && listSize > 0) {
+            if (modelListCountOut) *modelListCountOut = listSize;
+            uint32_t cap = self.p_array_length(listItems);
+            uint32_t cnt = MIN((uint32_t)listSize, MIN(cap, 128U));
+            uint32_t hdr = self.p_array_object_header_size ? self.p_array_object_header_size() : 32U;
+            Il2CppObject **elems = (Il2CppObject **)((uintptr_t)listItems + hdr);
+            for (uint32_t idx = 0; idx < cnt; idx++) {
+                ThrowItemCatalogEntry *entry = [self catalogEntryFromItemThrowObj:elems[idx] itemClass:itemClass];
+                if (entry && ![seenIds containsObject:entry.itemId]) {
+                    [results addObject:entry];
+                    [seenIds addObject:entry.itemId];
+                }
+            }
+        }
+    }
+    return results;
+}
+
+- (NSArray<ThrowItemCatalogEntry *> *)fetchAvailableThrowItems {
+    __block NSArray<ThrowItemCatalogEntry *> *items = @[];
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) return;
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppClass *itemClass = [strongSelf findClassNamespace:"" name:"ItemThrow"];
+        if (!itemClass) return;
+        Il2CppObject *inGameObj = inGameClass ? [strongSelf findActiveUnityObjectOfClass:inGameClass] : NULL;
+        items = [strongSelf collectAvailableThrowItemsLockedWithInGameObj:inGameObj
+                                                              inGameClass:inGameClass
+                                                                itemClass:itemClass
+                                                          modelCheckedOut:NULL
+                                                        modelListCountOut:NULL];
+    }];
+    return items;
+}
+
 - (Il2CppThrowItemDiagnosticSnapshot *)inspectOrExecuteThrowItemWithEnabled:(BOOL)enabled
                                                             targetSeatIndex:(NSInteger)targetSeatIdx
                                                executeSingleAuthorizedThrow:(BOOL)executeThrow {
+    return [self inspectOrExecuteThrowItemWithEnabled:enabled
+                                      targetSeatIndex:targetSeatIdx
+                                       selectedItemId:nil
+                         executeSingleAuthorizedThrow:executeThrow];
+}
+
+- (Il2CppThrowItemDiagnosticSnapshot *)inspectOrExecuteThrowItemWithEnabled:(BOOL)enabled
+                                                            targetSeatIndex:(NSInteger)targetSeatIdx
+                                                             selectedItemId:(nullable NSString *)selectedItemId
+                                               executeSingleAuthorizedThrow:(BOOL)executeThrow {
     __block Il2CppThrowItemDiagnosticSnapshot *snap = [[Il2CppThrowItemDiagnosticSnapshot alloc] init];
     snap.targetSeatIndex = targetSeatIdx;
+    snap.localZeroBasedSeatIndex = -1;
+    snap.targetZeroBasedSeatIndex = -1;
+    snap.sendStage = ThrowItemStageIdle;
     if (!enabled) {
         snap.diagnosticCode = ThrowItemDiagModuleDisabled;
         snap.diagnosticDetail = @"MODULE_DISABLED: Spam Throw Item is OFF";
@@ -648,59 +748,48 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             return;
         }
 
-        // Check selected InGameDataAdmin.itemThrow, falling back to owned ThrowItemsModel.listThrowItems
-        Il2CppObject *itemObj = [strongSelf readObjectField:"itemThrow" onObject:inGameObj ofClass:inGameClass];
-        NSString *itemId = [strongSelf readStringField:"item_id" onObject:itemObj ofClass:itemClass];
-        NSString *itemName = [strongSelf readStringField:"tem_name" onObject:itemObj ofClass:itemClass];
-        int32_t owned = itemObj ? [strongSelf readInt32Field:"owned" onObject:itemObj ofClass:itemClass fallback:0] : 0;
-        int32_t qty = itemObj ? [strongSelf readInt32Field:"quantity" onObject:itemObj ofClass:itemClass fallback:0] : 0;
-        NSInteger bestCount = MAX(owned, qty);
-        BOOL modelChecked = NO;
-        NSInteger modelListCount = 0;
-
-        if (!itemObj || itemId.length == 0 || bestCount <= 0) {
-            Il2CppClass *throwModelClass = [strongSelf findClassNamespace:"" name:"ThrowItemsModel"];
-            Il2CppObject *throwModelObj = throwModelClass ? [strongSelf findActiveUnityObjectOfClass:throwModelClass] : NULL;
-            Il2CppObject *throwListObj = (throwModelObj && [strongSelf isUnityObjectAlive:throwModelObj])
-                ? [strongSelf readObjectField:"listThrowItems" onObject:throwModelObj ofClass:throwModelClass]
-                : NULL;
-            if (throwListObj) {
-                modelChecked = YES;
-                Il2CppClass *listCls = strongSelf.p_object_get_class(throwListObj);
-                int32_t listSize = [strongSelf readInt32Field:"_size" onObject:throwListObj ofClass:listCls fallback:0];
-                Il2CppArray *listItems = (Il2CppArray *)[strongSelf readObjectField:"_items" onObject:throwListObj ofClass:listCls];
-                if (listItems && listSize > 0) {
-                    modelListCount = listSize;
-                    uint32_t cap = strongSelf.p_array_length(listItems);
-                    uint32_t cnt = MIN((uint32_t)listSize, MIN(cap, 128U));
-                    uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32U;
-                    Il2CppObject **elems = (Il2CppObject **)((uintptr_t)listItems + hdr);
-                    for (uint32_t idx = 0; idx < cnt; idx++) {
-                        Il2CppObject *cand = elems[idx];
-                        if (!cand) continue;
-                        BOOL isGift = [strongSelf readBoolField:"isGift" onObject:cand ofClass:itemClass fallback:NO];
-                        if (isGift) continue;
-                        NSString *candId = [strongSelf readStringField:"item_id" onObject:cand ofClass:itemClass];
-                        int32_t candOwned = [strongSelf readInt32Field:"owned" onObject:cand ofClass:itemClass fallback:0];
-                        int32_t candQty = [strongSelf readInt32Field:"quantity" onObject:cand ofClass:itemClass fallback:0];
-                        NSInteger candBest = MAX(candOwned, candQty);
-                        if (candId.length > 0 && candBest > 0) {
-                            itemObj = cand;
-                            itemId = candId;
-                            itemName = [strongSelf readStringField:"tem_name" onObject:cand ofClass:itemClass];
-                            bestCount = candBest;
-                            break;
-                        }
-                    }
+        // Resolve 0-based local PlayerData.seatIdx (used by SendThrowItem & GameMiscController.OnShowItemThrowAsync)
+        Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
+        int32_t localZeroIdx = localSeat - 1;
+        if (pdClass) {
+            Il2CppObject *minePd = [strongSelf readObjectField:"playerData" onObject:pcMine ofClass:pcClass];
+            if (minePd) {
+                int32_t pdSeat = [strongSelf readInt32Field:"seatIdx" onObject:minePd ofClass:pdClass fallback:-1];
+                if (pdSeat >= 0) {
+                    localZeroIdx = pdSeat;
                 }
             }
         }
+        snap.localZeroBasedSeatIndex = localZeroIdx;
 
-        snap.selectedItemId = itemId;
-        snap.selectedItemName = itemName;
-        snap.ownedQuantity = bestCount;
+        // Collect owned non-gift items from InGameDataAdmin.itemThrow & ThrowItemsModel.listThrowItems
+        BOOL modelChecked = NO;
+        NSInteger modelListCount = 0;
+        NSArray<ThrowItemCatalogEntry *> *catalog = [strongSelf collectAvailableThrowItemsLockedWithInGameObj:inGameObj
+                                                                                                   inGameClass:inGameClass
+                                                                                                     itemClass:itemClass
+                                                                                               modelCheckedOut:&modelChecked
+                                                                                             modelListCountOut:&modelListCount];
 
-        if (!itemObj || itemId.length == 0 || snap.ownedQuantity <= 0) {
+        ThrowItemCatalogEntry *chosen = nil;
+        if (selectedItemId.length > 0) {
+            for (ThrowItemCatalogEntry *entry in catalog) {
+                if ([entry.itemId isEqualToString:selectedItemId]) {
+                    chosen = entry;
+                    break;
+                }
+            }
+            if (!chosen) {
+                snap.selectedItemId = selectedItemId;
+                snap.diagnosticCode = ThrowItemDiagItemNotAvailable;
+                snap.diagnosticDetail = [NSString stringWithFormat:@"ITEM_NOT_AVAILABLE: Selected item '%@' not owned/valid — please re-select", selectedItemId];
+                return;
+            }
+        } else {
+            chosen = catalog.firstObject;
+        }
+
+        if (!chosen || chosen.itemId.length == 0 || [chosen availableCount] <= 0) {
             snap.diagnosticCode = ThrowItemDiagItemNotAvailable;
             if (modelChecked && modelListCount == 0) {
                 snap.diagnosticDetail = @"ITEM_NOT_AVAILABLE: ThrowItemsModel.listThrowItems empty (NO_OWNED_ITEMS)";
@@ -712,34 +801,50 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             return;
         }
 
-        // Validate targetSeatIdx exists in live lsPlayerController[]
+        NSString *itemId = chosen.itemId;
+        snap.selectedItemId = chosen.itemId;
+        snap.selectedItemName = chosen.itemName;
+        snap.ownedQuantity = [chosen availableCount];
+
+        // Resolve 0-based target index in lsPlayerController[] matching 1-based SeatIndex == targetSeatIdx
         BOOL targetFound = NO;
+        BOOL localIndexAlive = NO;
+        int32_t targetZeroIdx = -1;
         Il2CppObject *listObj = [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass];
         if (listObj && targetSeatIdx >= 1 && targetSeatIdx <= 16) {
             Il2CppArray *arr = (Il2CppArray *)listObj;
             uint32_t len = MIN(strongSelf.p_array_length(arr), 32U);
             uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32U;
             Il2CppObject **elems = (Il2CppObject **)((uintptr_t)arr + hdr);
+            if (localZeroIdx >= 0 && (uint32_t)localZeroIdx < len) {
+                Il2CppObject *fromPc = elems[localZeroIdx];
+                localIndexAlive = (fromPc != NULL && [strongSelf isUnityObjectAlive:fromPc]);
+            }
             for (uint32_t i = 0; i < len; i++) {
                 Il2CppObject *pc = elems[i];
                 if (!pc || ![strongSelf isUnityObjectAlive:pc]) continue;
                 int32_t seat = [strongSelf readInt32Field:"SeatIndex" onObject:pc ofClass:pcClass fallback:0];
                 if (seat == (int32_t)targetSeatIdx) {
                     targetFound = YES;
+                    targetZeroIdx = (int32_t)i;
                     break;
                 }
             }
         }
-        if (!targetFound) {
+        snap.targetZeroBasedSeatIndex = targetZeroIdx;
+        if (!targetFound || targetZeroIdx < 0 || !localIndexAlive) {
             snap.diagnosticCode = ThrowItemDiagInvalidTarget;
-            snap.diagnosticDetail = [NSString stringWithFormat:@"INVALID_TARGET: Seat %ld not active in roster", (long)targetSeatIdx];
+            snap.diagnosticDetail = !localIndexAlive
+                ? [NSString stringWithFormat:@"INVALID_TARGET: Local slot [%d] inactive in lsPlayerController", localZeroIdx]
+                : [NSString stringWithFormat:@"INVALID_TARGET: Seat %ld not active in roster", (long)targetSeatIdx];
             return;
         }
 
         if (!executeThrow) {
             snap.diagnosticCode = ThrowItemDiagActionSucceeded;
-            snap.diagnosticDetail = [NSString stringWithFormat:@"READY: item=%@ (qty=%ld) seat %ld -> %ld",
-                                     itemId, (long)snap.ownedQuantity, (long)localSeat, (long)targetSeatIdx];
+            snap.diagnosticDetail = [NSString stringWithFormat:@"READY: %@ (qty=%ld) seat %ld[%d] -> %ld[%d]",
+                                     chosen.itemName, (long)snap.ownedQuantity,
+                                     (long)localSeat, localZeroIdx, (long)targetSeatIdx, targetZeroIdx];
             return;
         }
 
@@ -748,8 +853,8 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             snap.diagnosticDetail = @"UNKNOWN_FAILURE: il2cpp_string_new symbol missing";
             return;
         }
-        int32_t seatFromArg = localSeat;
-        int32_t seatToArg = (int32_t)targetSeatIdx;
+        int32_t seatFromArg = localZeroIdx;
+        int32_t seatToArg = targetZeroIdx;
         Il2CppString *itemIdStr = strongSelf.p_string_new([itemId UTF8String]);
         int32_t qtyArg = 1;
         void *params[4] = { &seatFromArg, &seatToArg, itemIdStr, &qtyArg };
@@ -758,15 +863,18 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
         if (exc) {
             strongSelf.lastBridgeState = Il2CppBridgeStateExecutionFailed;
             snap.actionInvoked = NO;
+            snap.sendStage = ThrowItemStageRejected;
             snap.diagnosticCode = ThrowItemDiagActionRejected;
             snap.diagnosticDetail = @"ACTION_REJECTED: SendThrowItem raised managed exception";
             return;
         }
         strongSelf.lastBridgeState = Il2CppBridgeStateExecutionConfirmed;
         snap.actionInvoked = YES;
+        snap.sendStage = ThrowItemStageRequestSent;
+        snap.visualDispatched = YES;
         snap.diagnosticCode = ThrowItemDiagActionSucceeded;
-        snap.diagnosticDetail = [NSString stringWithFormat:@"EXECUTION_CONFIRMED (Client Dispatch): SendThrowItem(%d -> %d, %@, 1); awaiting ResponseThrowStuff",
-                                 seatFromArg, seatToArg, itemId];
+        snap.diagnosticDetail = [NSString stringWithFormat:@"REQUEST_SENT & LOCAL_VISUAL_DISPATCHED: %@ (idx %d -> %d); awaiting ResponseThrowStuff",
+                                 chosen.itemName, seatFromArg, seatToArg];
     }];
     return snap;
 }

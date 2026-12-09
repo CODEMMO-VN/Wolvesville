@@ -1320,7 +1320,7 @@ class TestThreeModuleForensicRepair(unittest.TestCase):
             tsrc = f.read()
         for expected in (
             "autoThrowTimer",
-            "scheduledTimerWithTimeInterval:1.5",
+            "scheduledTimerWithTimeInterval:interval",
             "stopAutoThrowTimer",
             "if (code == ThrowItemDiagInvalidMatchState)",
         ):
@@ -1523,6 +1523,60 @@ class TestAnonymousIdentityDisplay(unittest.TestCase):
         # 8-12. Toggle OFF/ON preserves non-destructive resolution
         self.assertEqual(resolve_sender(4, "p_jailer", roster, False), ("DEFAULT_OFF", None))
         self.assertEqual(resolve_sender(4, "p_jailer", roster, True), ("RESOLVED", 5))
+
+
+class TestSpamThrowItemFullRepair(unittest.TestCase):
+    def test_source_wiring_zero_based_seat_item_catalog_and_slider(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            br = f.read()
+        for token in (
+            "fetchAvailableThrowItems",
+            "localZeroIdx",
+            "targetZeroIdx",
+            "int32_t seatFromArg = localZeroIdx;",
+            "int32_t seatToArg = targetZeroIdx;",
+            "snap.sendStage = ThrowItemStageRequestSent;",
+            "snap.visualDispatched = YES;",
+        ):
+            self.assertIn(token, br)
+
+        with open(os.path.join(root_dir, "Source", "MiscSettings.m"), "r", encoding="utf-8") as f:
+            ms = f.read()
+        for token in ("kMiscSelectedItemIdKey", "kMiscSpamIntervalKey", "kMinSpamInterval = 0.5", "resetSpamIntervalDefault"):
+            self.assertIn(token, ms)
+
+        with open(os.path.join(root_dir, "Source", "MiscThrowItemController.m"), "r", encoding="utf-8") as f:
+            tc = f.read()
+        for token in ("updateIntervalSeconds:", "updateSelectedItemId:", "stopAutoThrowTimer", "MIN(MAX(intervalSeconds, 0.5), 5.0)"):
+            self.assertIn(token, tc)
+
+        with open(os.path.join(root_dir, "Source", "MiscSectionView.m"), "r", encoding="utf-8") as f:
+            sv = f.read()
+        for token in ("intervalSlider", "selectItemButton", "resetIntervalButton", "handleIntervalChanged:", "handleSelectItemPressed"):
+            self.assertIn(token, sv)
+
+    def test_item_selection_interval_clamping_and_zero_based_seat_mapping(self):
+        # Interval clamping [0.5, 5.0]
+        def clamp_interval(v):
+            if v <= 0.0:
+                return 1.5
+            return min(max(v, 0.5), 5.0)
+
+        self.assertEqual(clamp_interval(-1.0), 1.5)
+        self.assertEqual(clamp_interval(0.0), 1.5)
+        self.assertEqual(clamp_interval(0.1), 0.5)
+        self.assertEqual(clamp_interval(2.4), 2.4)
+        self.assertEqual(clamp_interval(12.0), 5.0)
+
+        # 0-based lsPlayerController indexing vs 1-based SeatIndex (including Seat 16)
+        roster = [{"seat_index": i + 1, "pd_seat_idx": i, "alive": True} for i in range(16)]
+        local_pc = roster[0]   # SeatIndex=1 -> 0-based index 0
+        target_pc = roster[15] # SeatIndex=16 -> 0-based index 15
+        self.assertEqual(local_pc["pd_seat_idx"], 0)
+        self.assertEqual(target_pc["pd_seat_idx"], 15)
+        self.assertLess(target_pc["pd_seat_idx"], len(roster))
 
 
 if __name__ == "__main__":

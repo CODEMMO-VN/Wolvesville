@@ -32,14 +32,18 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 
 @interface Il2CppThrowItemDiagnosticSnapshot : NSObject
 @property (nonatomic, assign) ThrowItemDiagnosticCode diagnosticCode;
+@property (nonatomic, assign) ThrowItemSendStage sendStage;
 @property (nonatomic, assign) BOOL il2cppLoaded;
 @property (nonatomic, assign) BOOL inMatch;
 @property (nonatomic, assign) NSInteger localSeatIndex;
 @property (nonatomic, assign) NSInteger targetSeatIndex;
+@property (nonatomic, assign) NSInteger localZeroBasedSeatIndex;
+@property (nonatomic, assign) NSInteger targetZeroBasedSeatIndex;
 @property (nonatomic, copy, nullable) NSString *selectedItemId;
 @property (nonatomic, copy, nullable) NSString *selectedItemName;
 @property (nonatomic, assign) NSInteger ownedQuantity;
 @property (nonatomic, assign) BOOL actionInvoked;
+@property (nonatomic, assign) BOOL visualDispatched;
 @property (nonatomic, copy) NSString *diagnosticDetail;
 @end
 
@@ -62,8 +66,13 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 + (instancetype)sharedBridge;
 + (NSString *)labelForBridgeState:(Il2CppBridgeState)state;
 - (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics;
+- (NSArray<ThrowItemCatalogEntry *> *)fetchAvailableThrowItems;
 - (Il2CppThrowItemDiagnosticSnapshot *)inspectOrExecuteThrowItemWithEnabled:(BOOL)enabled
                                                             targetSeatIndex:(NSInteger)targetSeatIdx
+                                               executeSingleAuthorizedThrow:(BOOL)executeThrow;
+- (Il2CppThrowItemDiagnosticSnapshot *)inspectOrExecuteThrowItemWithEnabled:(BOOL)enabled
+                                                            targetSeatIndex:(NSInteger)targetSeatIdx
+                                                             selectedItemId:(nullable NSString *)selectedItemId
                                                executeSingleAuthorizedThrow:(BOOL)executeThrow;
 - (Il2CppLiveChatSnapshot *)captureLiveChatSnapshotWithAllowedChannelMask:(NSUInteger)allowedChannelMask
                                                               applyFilter:(BOOL)applyFilter;
