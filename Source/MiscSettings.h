@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, assign) NSInteger throwTargetSeatIndex;
 @property (nonatomic, assign) BOOL spamThrowEnabled;
+@property (nonatomic, assign) BOOL removeFirstNightCurtainEnabled;
 
 - (void)resetDefaults;
 

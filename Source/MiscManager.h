@@ -9,9 +9,13 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, strong, readonly) MiscSettings *settings;
 @property (nonatomic, strong, readonly) MiscThrowItemController *throwItemController;
+@property (nonatomic, copy, readonly) NSString *curtainStatusDetail;
 
 - (void)setThrowTargetSeatIndex:(NSInteger)seatIdxTo;
 - (void)setSpamThrowEnabled:(BOOL)enabled;
+- (void)setRemoveFirstNightCurtainEnabled:(BOOL)enabled;
+- (BOOL)applyFirstNightCurtainRemovalIfNeeded;
+- (void)stopCurtainWatcherForReason:(NSString *)reason;
 - (ThrowItemDiagnosticCode)runThrowDiagnosticAndExecute:(BOOL)execute;
 - (void)stopActiveTestsForReason:(NSString *)reason;
 - (NSString *)summaryStatusText;

@@ -66,6 +66,9 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 - (Il2CppLiveChatSnapshot *)captureLiveChatSnapshotWithAllowedChannelMask:(NSUInteger)allowedChannelMask
                                                               applyFilter:(BOOL)applyFilter;
 - (void)clearTrackedChatHandles;
+- (BOOL)applyFirstNightCurtainRemovalWithEnabled:(BOOL)enabled
+                                    updatedCount:(NSUInteger *_Nullable)updatedCount
+                                diagnosticDetail:(NSString * _Nullable * _Nullable)diagnosticDetail;
 
 @end
 

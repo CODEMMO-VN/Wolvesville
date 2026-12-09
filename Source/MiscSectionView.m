@@ -11,6 +11,7 @@
 @property (nonatomic, strong) UISwitch *spamThrowSwitch;
 @property (nonatomic, strong) UIButton *triggerButton;
 @property (nonatomic, strong) UILabel *statusLabel;
+@property (nonatomic, strong) UISwitch *curtainSwitch;
 @end
 
 @implementation MiscSectionView
@@ -75,6 +76,16 @@
     self.statusLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightRegular];
     self.statusLabel.numberOfLines = 2;
     [self.cardView addSubview:self.statusLabel];
+
+    [self addLabel:@"REMOVE 1ST-NIGHT CURTAIN"
+             frame:CGRectMake(12.0, 168.0, cardW - 84.0, 22.0)
+              font:[UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold]];
+
+    self.curtainSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+    self.curtainSwitch.transform = CGAffineTransformMakeScale(0.76, 0.76);
+    self.curtainSwitch.center = CGPointMake(cardW - 34.0, 179.0);
+    [self.curtainSwitch addTarget:self action:@selector(handleCurtainChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.cardView addSubview:self.curtainSwitch];
 }
 
 - (void)applyTheme {
@@ -86,6 +97,8 @@
     self.statusLabel.textColor = [AdsOverlayTheme textSecondaryColor];
     self.spamThrowSwitch.onTintColor = [AdsOverlayTheme switchOnTintColor];
     self.spamThrowSwitch.thumbTintColor = [AdsOverlayTheme switchThumbColor];
+    self.curtainSwitch.onTintColor = [AdsOverlayTheme switchOnTintColor];
+    self.curtainSwitch.thumbTintColor = [AdsOverlayTheme switchThumbColor];
     self.targetSeatSlider.minimumTrackTintColor = [AdsOverlayTheme accentColor];
     self.targetSeatSlider.maximumTrackTintColor = [AdsOverlayTheme borderColor];
     self.triggerButton.backgroundColor = [AdsOverlayTheme surfaceElevatedColor];
@@ -97,6 +110,7 @@
     self.targetSeatSlider.value = (float)self.manager.settings.throwTargetSeatIndex;
     self.targetSeatLabel.text = [NSString stringWithFormat:@"Target Seat: %ld", (long)self.manager.settings.throwTargetSeatIndex];
     self.spamThrowSwitch.on = self.manager.throwItemController.enabled;
+    self.curtainSwitch.on = self.manager.settings.removeFirstNightCurtainEnabled;
     self.triggerButton.enabled = self.manager.throwItemController.enabled;
     self.triggerButton.alpha = self.manager.throwItemController.enabled ? 1.0 : 0.55;
     self.statusLabel.text = [self.manager summaryStatusText];
@@ -116,6 +130,11 @@
 
 - (void)handleTriggerPressed {
     [self.manager runThrowDiagnosticAndExecute:YES];
+    [self render];
+}
+
+- (void)handleCurtainChanged:(UISwitch *)sender {
+    [self.manager setRemoveFirstNightCurtainEnabled:sender.isOn];
     [self render];
 }
 

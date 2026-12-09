@@ -1365,5 +1365,49 @@ class TestThreeModuleForensicRepair(unittest.TestCase):
         self.assertEqual(len(visible_all), 5)
 
 
+class TestF001CurtainRemoval(unittest.TestCase):
+    def test_f001_bridge_settings_manager_and_ui_wiring(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for token in ("applyFirstNightCurtainRemovalWithEnabled:", "HideCurtainFirstNight",
+                      "_goCurtainFirstNight", "get_activeSelf", "stage != 3", "CURTAIN_REMOVED"):
+            self.assertIn(token, bsrc)
+
+        with open(os.path.join(root_dir, "Source", "MiscSettings.m"), "r", encoding="utf-8") as f:
+            ssrc = f.read()
+        self.assertIn("kMiscRemoveCurtainKey", ssrc)
+        self.assertIn("removeFirstNightCurtainEnabled", ssrc)
+
+        with open(os.path.join(root_dir, "Source", "MiscManager.m"), "r", encoding="utf-8") as f:
+            msrc = f.read()
+        for token in ("setRemoveFirstNightCurtainEnabled:", "applyFirstNightCurtainRemovalIfNeeded",
+                      "stopCurtainWatcherForReason:", "F001_CURTAIN"):
+            self.assertIn(token, msrc)
+
+        with open(os.path.join(root_dir, "Source", "MiscSectionView.m"), "r", encoding="utf-8") as f:
+            vsrc = f.read()
+        self.assertIn("REMOVE 1ST-NIGHT CURTAIN", vsrc)
+        self.assertIn("handleCurtainChanged:", vsrc)
+
+    def test_f001_stage_guard_and_toggle_matrix_simulation(self):
+        def should_hide_curtain(enabled, stage, is_quitting, active_self):
+            if not enabled or is_quitting or stage != 3:
+                return False
+            return bool(active_self)
+
+        # T1: First Night ON with active curtain -> hides
+        self.assertTrue(should_hide_curtain(True, 3, False, True))
+        # First Night OFF -> untouched
+        self.assertFalse(should_hide_curtain(False, 3, False, True))
+        # RolePick (2), Day (5), EndGame (8) -> stage guard blocks mutation
+        self.assertFalse(should_hide_curtain(True, 2, False, True))
+        self.assertFalse(should_hide_curtain(True, 5, False, True))
+        self.assertFalse(should_hide_curtain(True, 8, False, True))
+        # Already hidden -> idempotent no-op
+        self.assertFalse(should_hide_curtain(True, 3, False, False))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

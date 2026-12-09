@@ -133,6 +133,7 @@
         [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Foreground"];
         [self ensureOverlayAttached];
         [self.chatManager startLiveSyncIfNeeded];
+        [self.miscManager applyFirstNightCurtainRemovalIfNeeded];
     });
 }
 

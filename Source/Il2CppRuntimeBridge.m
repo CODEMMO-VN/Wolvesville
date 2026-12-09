@@ -1125,4 +1125,107 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     return snap;
 }
 
+- (BOOL)applyFirstNightCurtainRemovalWithEnabled:(BOOL)enabled
+                                    updatedCount:(NSUInteger *)updatedCount
+                                diagnosticDetail:(NSString * _Nullable *)diagnosticDetail {
+    if (updatedCount) *updatedCount = 0;
+    if (!enabled) {
+        if (diagnosticDetail) *diagnosticDetail = @"CURTAIN_OFF: Default first-night curtain active";
+        return NO;
+    }
+
+    __block BOOL success = NO;
+    __block NSUInteger hiddenCards = 0;
+    __block NSString *detail = @"CURTAIN_IDLE: Pending";
+
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            detail = @"IL2CPP_NOT_READY: UnityFramework IL2CPP symbols not loaded";
+            return;
+        }
+
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        Il2CppClass *goClass = [strongSelf findClassNamespace:"UnityEngine" name:"GameObject"];
+        if (!inGameClass || !pcClass || !goClass) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateClassNotFound;
+            detail = @"CLASS_NOT_RESOLVED: Missing InGameDataAdmin/PlayerController/GameObject";
+            return;
+        }
+
+        const MethodInfo *hideMethod = strongSelf.p_class_get_method_from_name(pcClass, "HideCurtainFirstNight", 0);
+        const MethodInfo *activeSelfMethod = strongSelf.p_class_get_method_from_name(goClass, "get_activeSelf", 0);
+        FieldInfo *rosterField = strongSelf.p_class_get_field_from_name(inGameClass, "lsPlayerController");
+        FieldInfo *curtainField = strongSelf.p_class_get_field_from_name(pcClass, "_goCurtainFirstNight");
+        if (!hideMethod || !activeSelfMethod || !rosterField || !curtainField) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+            detail = @"SYMBOL_NOT_RESOLVED: HideCurtainFirstNight/_goCurtainFirstNight missing";
+            return;
+        }
+
+        Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        if (!inGameObj || ![strongSelf isUnityObjectAlive:inGameObj] ||
+            [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateInvalidObject;
+            detail = @"INACTIVE_MATCH: InGameDataAdmin unavailable (Lobby)";
+            return;
+        }
+
+        int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        if (stage != 3) {
+            detail = [NSString stringWithFormat:@"STAGE_GUARD: Waiting for Night phase (stage=%d)", stage];
+            return;
+        }
+
+        Il2CppObject *listObj = [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass];
+        if (!listObj) {
+            detail = @"ROSTER_UNAVAILABLE: lsPlayerController is NULL";
+            return;
+        }
+
+        Il2CppClass *listClass = strongSelf.p_object_get_class(listObj);
+        Il2CppObject *itemsObj = [strongSelf readObjectField:"_items" onObject:listObj ofClass:listClass];
+        int32_t count = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:listClass fallback:0];
+        if (!itemsObj || count <= 0 || count > 32) {
+            detail = @"ROSTER_EMPTY: No active player cards";
+            return;
+        }
+
+        uint32_t arrLen = strongSelf.p_array_length((Il2CppArray *)itemsObj);
+        uint32_t headerSize = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32;
+        Il2CppObject **slots = (Il2CppObject **)((uint8_t *)itemsObj + headerSize);
+        int32_t limit = (count < (int32_t)arrLen) ? count : (int32_t)arrLen;
+
+        for (int32_t i = 0; i < limit; i++) {
+            Il2CppObject *pcObj = slots[i];
+            if (!pcObj || ![strongSelf isUnityObjectAlive:pcObj]) continue;
+            Il2CppObject *curtainGo = [strongSelf readObjectField:"_goCurtainFirstNight" onObject:pcObj ofClass:pcClass];
+            if (!curtainGo || ![strongSelf isUnityObjectAlive:curtainGo]) continue;
+
+            Il2CppObject *activeExc = NULL;
+            Il2CppObject *activeRes = strongSelf.p_runtime_invoke(activeSelfMethod, curtainGo, NULL, &activeExc);
+            if (activeExc || !activeRes) continue;
+            uint8_t isActive = *(uint8_t *)strongSelf.p_object_unbox(activeRes);
+            if (!isActive) continue;
+
+            Il2CppObject *hideExc = NULL;
+            strongSelf.p_runtime_invoke(hideMethod, pcObj, NULL, &hideExc);
+            if (!hideExc) {
+                hiddenCards++;
+            }
+        }
+
+        strongSelf.lastBridgeState = Il2CppBridgeStateExecutionConfirmed;
+        success = YES;
+        detail = [NSString stringWithFormat:@"CURTAIN_REMOVED: %lu card(s) hidden (Night stage=3)",
+                  (unsigned long)hiddenCards];
+    }];
+
+    if (updatedCount) *updatedCount = hiddenCards;
+    if (diagnosticDetail) *diagnosticDetail = detail;
+    return success;
+}
+
 @end

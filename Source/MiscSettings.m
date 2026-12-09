@@ -2,6 +2,7 @@
 
 static NSString *const kMiscThrowTargetSeatKey = @"com.heallios.adscontrol.throw.targetSeat";
 static NSString *const kMiscSpamThrowKey = @"com.heallios.adscontrol.misc.spamThrow";
+static NSString *const kMiscRemoveCurtainKey = @"com.heallios.adscontrol.misc.removeFirstNightCurtain";
 
 @implementation MiscSettings
 
@@ -11,6 +12,7 @@ static NSString *const kMiscSpamThrowKey = @"com.heallios.adscontrol.misc.spamTh
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
         if ([defaults objectForKey:kMiscThrowTargetSeatKey] == nil) [defaults setInteger:1 forKey:kMiscThrowTargetSeatKey];
         if ([defaults objectForKey:kMiscSpamThrowKey] == nil) [defaults setBool:NO forKey:kMiscSpamThrowKey];
+        if ([defaults objectForKey:kMiscRemoveCurtainKey] == nil) [defaults setBool:NO forKey:kMiscRemoveCurtainKey];
         [defaults synchronize];
     }
     return self;
@@ -38,9 +40,20 @@ static NSString *const kMiscSpamThrowKey = @"com.heallios.adscontrol.misc.spamTh
     [defaults synchronize];
 }
 
+- (BOOL)removeFirstNightCurtainEnabled {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kMiscRemoveCurtainKey];
+}
+
+- (void)setRemoveFirstNightCurtainEnabled:(BOOL)removeFirstNightCurtainEnabled {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:removeFirstNightCurtainEnabled forKey:kMiscRemoveCurtainKey];
+    [defaults synchronize];
+}
+
 - (void)resetDefaults {
     self.throwTargetSeatIndex = 1;
     self.spamThrowEnabled = NO;
+    self.removeFirstNightCurtainEnabled = NO;
 }
 
 @end

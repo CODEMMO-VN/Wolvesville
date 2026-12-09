@@ -304,17 +304,17 @@
                            pad:(CGFloat)pad
                    miscManager:(MiscManager *)miscManager
                    chatManager:(MultiChannelChatManager *)chatManager {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 664.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 698.0)];
 
-    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 170.0)
+    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 204.0)
                                                manager:miscManager];
     [_testPage addSubview:_miscView];
 
-    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 180.0, cardW, 218.0)
+    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 214.0, cardW, 218.0)
                                                                        manager:chatManager];
     [_testPage addSubview:_multiChannelChatView];
 
-    _debugView = [[ToolkitDebugSectionView alloc] initWithFrame:CGRectMake(pad, 404.0, cardW, 250.0)];
+    _debugView = [[ToolkitDebugSectionView alloc] initWithFrame:CGRectMake(pad, 438.0, cardW, 250.0)];
     [_testPage addSubview:_debugView];
 
     [_bodyScrollView addSubview:_testPage];
