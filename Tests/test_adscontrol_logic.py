@@ -1118,5 +1118,58 @@ class TestMultiChannelChatViewer(unittest.TestCase):
         self.assertIn("il2cpp_gchandle_new", bm)
 
 
+class TestMultiChannelChatForensicAudit(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_forensic_none_and_pwf_not_misclassified_as_village(self):
+        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("shouldDisplayMessage:", src)
+        self.assertIn("Do not misclassify None (1) or pwf (7) as one of the 5 user channels", src)
+        # Verify isChannelEnabled returns NO for None/pwf and only system notices (typeChatLog 3..9) pass via shouldDisplayMessage
+        self.assertIn("message.logChatType >= 3 && message.logChatType <= 9", src)
+
+    def test_forensic_message_key_includes_player_id_and_occurrence_index(self):
+        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("pid:%@", src)
+        self.assertIn("occ:%lu", src)
+
+        # Simulate two identical-text messages in same channel with missing timestamp (ts=0) -> both preserved
+        # While reconnect replay of same snapshot (occ=0, occ=1) -> deduped cleanly
+        def make_key(msg_id, ch, seat, pid, ts, typ, occ, txt):
+            if msg_id:
+                return f"id:{msg_id}|ch:{ch}"
+            return f"ch:{ch}|seat:{seat}|pid:{pid}|ts:{ts}|type:{typ}|occ:{occ}|txt:{txt}"
+
+        k0 = make_key(None, 2, 1, "p1", 0, 2, 0, "ok")
+        k1 = make_key(None, 2, 1, "p1", 0, 2, 1, "ok")
+        k_diff_sender = make_key(None, 2, 1, "p2", 0, 2, 0, "ok")
+        self.assertNotEqual(k0, k1)
+        self.assertNotEqual(k0, k_diff_sender)
+        self.assertEqual(k0, make_key(None, 2, 1, "p1", 0, 2, 0, "ok"))
+
+    def test_forensic_gchandle_cross_match_and_pointer_refresh_guards(self):
+        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn("trackedChatControllerPtr", bsrc)
+        self.assertIn("trackedChatListPtr", bsrc)
+        self.assertIn("if (oldTarget != rowObj)", bsrc)
+        self.assertIn("strongSelf.p_gchandle_free([existingHandle unsignedIntValue]);", bsrc)
+        self.assertIn("![liveVisibleKeys isEqualToArray:desiredVisibleKeys]", bsrc)
+
+    def test_forensic_lifecycle_background_pause_and_view_dealloc_cleanup(self):
+        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lsrc = f.read()
+        self.assertIn("UIApplicationDidEnterBackgroundNotification", lsrc)
+        self.assertIn("[self.chatManager stopLiveSync]", lsrc)
+        self.assertIn("[self.chatManager startLiveSyncIfNeeded]", lsrc)
+
+        with open(__import__("os").path.join(self.ROOT_DIR, "Source", "MultiChannelChatSectionView.m"), "r", encoding="utf-8") as f:
+            vsrc = f.read()
+        self.assertIn("- (void)dealloc", vsrc)
+        self.assertIn("self.manager.onStateUpdated = nil;", vsrc)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

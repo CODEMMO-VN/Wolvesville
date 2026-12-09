@@ -34,6 +34,7 @@ typedef NS_ENUM(NSInteger, MultiChannelChatDataStatus) {
 @property (nonatomic, assign, readonly) BOOL isDead;
 @property (nonatomic, assign, readonly) BOOL isAuthorizedSource;
 @property (nonatomic, assign, readonly) MultiChannelChatDataStatus dataStatus;
+@property (nonatomic, assign, readonly) NSUInteger occurrenceIndex;
 
 - (instancetype)initWithMessageId:(nullable NSString *)messageId
                          playerId:(nullable NSString *)playerId
@@ -46,7 +47,8 @@ typedef NS_ENUM(NSInteger, MultiChannelChatDataStatus) {
                           content:(NSString *)content
                            isDead:(BOOL)isDead
                isAuthorizedSource:(BOOL)isAuthorizedSource
-                       dataStatus:(MultiChannelChatDataStatus)dataStatus;
+                       dataStatus:(MultiChannelChatDataStatus)dataStatus
+                  occurrenceIndex:(NSUInteger)occurrenceIndex;
 
 @end
 
@@ -64,6 +66,7 @@ typedef NS_ENUM(NSInteger, MultiChannelChatDataStatus) {
 + (NSString *)enumNameForChannel:(MultiChannelChatChannel)channel;
 
 - (BOOL)isChannelEnabled:(MultiChannelChatChannel)channel;
+- (BOOL)shouldDisplayMessage:(MultiChannelChatMessage *)message;
 - (void)setChannel:(MultiChannelChatChannel)channel enabled:(BOOL)enabled;
 - (void)setAllEnabled:(BOOL)enabled;
 - (void)resetToDefaults;

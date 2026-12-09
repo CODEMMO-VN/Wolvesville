@@ -13,7 +13,8 @@
                           content:(NSString *)content
                            isDead:(BOOL)isDead
                isAuthorizedSource:(BOOL)isAuthorizedSource
-                       dataStatus:(MultiChannelChatDataStatus)dataStatus {
+                       dataStatus:(MultiChannelChatDataStatus)dataStatus
+                  occurrenceIndex:(NSUInteger)occurrenceIndex {
     self = [super init];
     if (self) {
         _messageId = [messageId copy];
@@ -28,15 +29,18 @@
         _isDead = isDead;
         _isAuthorizedSource = isAuthorizedSource;
         _dataStatus = dataStatus;
+        _occurrenceIndex = occurrenceIndex;
 
         if (_messageId.length > 0) {
             _messageKey = [NSString stringWithFormat:@"id:%@|ch:%ld", _messageId, (long)_channel];
         } else {
-            _messageKey = [NSString stringWithFormat:@"ch:%ld|seat:%ld|ts:%lld|type:%ld|txt:%@",
+            _messageKey = [NSString stringWithFormat:@"ch:%ld|seat:%ld|pid:%@|ts:%lld|type:%ld|occ:%lu|txt:%@",
                            (long)_channel,
                            (long)_seatIndex,
+                           _playerId ?: @"",
                            _timestamp,
                            (long)_logChatType,
+                           (unsigned long)_occurrenceIndex,
                            _content];
         }
     }
@@ -106,11 +110,26 @@
         case MultiChannelChatChannelHell: return self.hellEnabled;
         case MultiChannelChatChannelNone:
         case MultiChannelChatChannelPwf:
-            // Preserve system/stage/welcome rows when Village main chat is enabled
-            return self.villageEnabled;
         default:
+            // Do not misclassify None (1) or pwf (7) as one of the 5 user channels
             return NO;
     }
+}
+
+- (BOOL)shouldDisplayMessage:(MultiChannelChatMessage *)message {
+    if (!message || !message.isAuthorizedSource) {
+        return NO;
+    }
+    if ([self isChannelEnabled:message.channel]) {
+        return YES;
+    }
+    // Preserve non-chat game system/stage/death/revive announcements (InGameLogChatType 3..9)
+    // when Village main chat is enabled and channel is None (1) or unset (0)
+    if ((message.channel == MultiChannelChatChannelNone || message.channel == 0) &&
+        message.logChatType >= 3 && message.logChatType <= 9) {
+        return self.villageEnabled;
+    }
+    return NO;
 }
 
 - (void)setChannel:(MultiChannelChatChannel)channel enabled:(BOOL)enabled {
@@ -138,7 +157,7 @@
 
 - (NSUInteger)allowedChannelMask {
     NSUInteger mask = 0;
-    if (self.villageEnabled) mask |= (1u << MultiChannelChatChannelPublic) | (1u << MultiChannelChatChannelNone) | (1u << MultiChannelChatChannelPwf);
+    if (self.villageEnabled) mask |= (1u << MultiChannelChatChannelPublic);
     if (self.werewolfEnabled) mask |= (1u << MultiChannelChatChannelWerewolves);
     if (self.jailorEnabled) mask |= (1u << MultiChannelChatChannelInJail);
     if (self.moonLadyEnabled) mask |= (1u << MultiChannelChatChannelInBed);

@@ -36,6 +36,10 @@
     return self;
 }
 
+- (void)dealloc {
+    self.manager.onStateUpdated = nil;
+}
+
 - (void)buildUIWithCardWidth:(CGFloat)cardW {
     self.cardView = [[UIView alloc] initWithFrame:self.bounds];
     self.cardView.layer.cornerRadius = 10.0;

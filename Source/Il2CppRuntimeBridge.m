@@ -87,6 +87,8 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
 @property (nonatomic, assign) fn_il2cpp_gchandle_free p_gchandle_free;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *trackedChatRowHandles;
 @property (nonatomic, strong) NSMutableArray<NSString *> *trackedChatRowOrder;
+@property (nonatomic, assign) uintptr_t trackedChatControllerPtr;
+@property (nonatomic, assign) uintptr_t trackedChatListPtr;
 @end
 
 @implementation Il2CppRuntimeBridge
@@ -1035,6 +1037,8 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
         }
         [strongSelf.trackedChatRowHandles removeAllObjects];
         [strongSelf.trackedChatRowOrder removeAllObjects];
+        strongSelf.trackedChatControllerPtr = 0;
+        strongSelf.trackedChatListPtr = 0;
     }];
 }
 
@@ -1053,6 +1057,7 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
                                        headerSize:(uint32_t)hdr
                                allowedChannelMask:(NSUInteger)allowedChannelMask
                                         collected:(NSMutableArray<MultiChannelChatMessage *> *)collected
+                                 occurrenceCounts:(NSMutableDictionary<NSString *, NSNumber *> *)occurrenceCounts
                                     rowHasAllowed:(BOOL *)outRowHasAllowed {
     if (!rowObj || !viewDataClass || !msgInGameClass) return nil;
     Il2CppObject *innerList = [self readObjectField:"_lsMessage" onObject:rowObj ofClass:viewDataClass];
@@ -1089,6 +1094,11 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
         int32_t typeChatLog = [self readInt32Field:"typeChatLog" onObject:msgObj ofClass:msgInGameClass fallback:0];
         int64_t ts = [self readInt64Field:"timestamp" onObject:msgObj ofClass:msgInGameClass fallback:0];
 
+        NSString *baseSig = [NSString stringWithFormat:@"%d|%d|%@|%lld|%d|%@",
+                             chanel, seatIdx, playerId ?: @"", ts, typeChatLog, content ?: @""];
+        NSUInteger occ = [occurrenceCounts[baseSig] unsignedIntegerValue];
+        occurrenceCounts[baseSig] = @(occ + 1);
+
         MultiChannelChatChannel ch = (MultiChannelChatChannel)chanel;
         MultiChannelChatMessage *model = [[MultiChannelChatMessage alloc] initWithMessageId:msgId
                                                                                    playerId:playerId
@@ -1101,13 +1111,16 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
                                                                                     content:content ?: @""
                                                                                      isDead:isDead
                                                                          isAuthorizedSource:YES
-                                                                                 dataStatus:MultiChannelChatDataStatusAuthorizedLiveData];
+                                                                                 dataStatus:MultiChannelChatDataStatusAuthorizedLiveData
+                                                                            occurrenceIndex:occ];
         [collected addObject:model];
         if (!rowKey) {
             rowKey = model.messageKey;
         }
-        if (ch >= MultiChannelChatChannelNone && ch <= MultiChannelChatChannelPwf &&
-            (allowedChannelMask & (1u << ch)) != 0) {
+        BOOL isSystemRow = (ch == 0 || ch == MultiChannelChatChannelNone) && (typeChatLog >= 3 && typeChatLog <= 9);
+        if ((ch >= MultiChannelChatChannelPublic && ch <= MultiChannelChatChannelHell &&
+             (allowedChannelMask & (1u << ch)) != 0) ||
+            (isSystemRow && (allowedChannelMask & (1u << MultiChannelChatChannelPublic)) != 0)) {
             rowHasAllowed = YES;
         }
     }
@@ -1174,6 +1187,16 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
             return;
         }
 
+        // Guard against stale GCHandles across match transitions / controller or list recreation
+        uintptr_t ctrlPtr = (uintptr_t)chatCtrl;
+        uintptr_t listPtr = (uintptr_t)listViewDataObj;
+        if ((strongSelf.trackedChatControllerPtr != 0 && strongSelf.trackedChatControllerPtr != ctrlPtr) ||
+            (strongSelf.trackedChatListPtr != 0 && strongSelf.trackedChatListPtr != listPtr)) {
+            [strongSelf clearTrackedChatHandles];
+        }
+        strongSelf.trackedChatControllerPtr = ctrlPtr;
+        strongSelf.trackedChatListPtr = listPtr;
+
         Il2CppClass *listViewDataClass = strongSelf.p_object_get_class(listViewDataObj);
         Il2CppObject *viewItemsObj = [strongSelf readObjectField:"_items" onObject:listViewDataObj ofClass:listViewDataClass];
         int32_t viewSize = [strongSelf readInt32Field:"_size" onObject:listViewDataObj ofClass:listViewDataClass fallback:0];
@@ -1190,6 +1213,7 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
         NSMutableArray<MultiChannelChatMessage *> *collected = [NSMutableArray array];
         NSMutableArray<NSString *> *liveVisibleKeys = [NSMutableArray arrayWithCapacity:count];
         NSMutableDictionary<NSString *, NSNumber *> *rowAllowedByKey = [NSMutableDictionary dictionary];
+        NSMutableDictionary<NSString *, NSNumber *> *occurrenceCounts = [NSMutableDictionary dictionary];
 
         BOOL canUseGCHandle = (strongSelf.p_gchandle_new != NULL &&
                                strongSelf.p_gchandle_get_target != NULL &&
@@ -1206,15 +1230,30 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
                                                            headerSize:hdr
                                                    allowedChannelMask:allowedChannelMask
                                                             collected:collected
+                                                     occurrenceCounts:occurrenceCounts
                                                         rowHasAllowed:&rowHasAllowed];
             if (rowKey) {
                 [liveVisibleKeys addObject:rowKey];
                 rowAllowedByKey[rowKey] = @(rowHasAllowed);
-                if (canUseGCHandle && !strongSelf.trackedChatRowHandles[rowKey]) {
-                    uint32_t gc = strongSelf.p_gchandle_new(rowObj, false);
-                    if (gc != 0) {
-                        strongSelf.trackedChatRowHandles[rowKey] = @(gc);
-                        [strongSelf.trackedChatRowOrder addObject:rowKey];
+                if (canUseGCHandle) {
+                    NSNumber *existingHandle = strongSelf.trackedChatRowHandles[rowKey];
+                    if (existingHandle) {
+                        Il2CppObject *oldTarget = strongSelf.p_gchandle_get_target([existingHandle unsignedIntValue]);
+                        if (oldTarget != rowObj) {
+                            strongSelf.p_gchandle_free([existingHandle unsignedIntValue]);
+                            uint32_t gc = strongSelf.p_gchandle_new(rowObj, false);
+                            if (gc != 0) {
+                                strongSelf.trackedChatRowHandles[rowKey] = @(gc);
+                            } else {
+                                [strongSelf.trackedChatRowHandles removeObjectForKey:rowKey];
+                            }
+                        }
+                    } else {
+                        uint32_t gc = strongSelf.p_gchandle_new(rowObj, false);
+                        if (gc != 0) {
+                            strongSelf.trackedChatRowHandles[rowKey] = @(gc);
+                            [strongSelf.trackedChatRowOrder addObject:rowKey];
+                        }
                     }
                 }
             }
@@ -1243,6 +1282,7 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
                                         headerSize:hdr
                                 allowedChannelMask:allowedChannelMask
                                          collected:collected
+                                  occurrenceCounts:occurrenceCounts
                                      rowHasAllowed:&rowHasAllowed];
             if (rowHasAllowed) {
                 [desiredVisibleKeys addObject:key];

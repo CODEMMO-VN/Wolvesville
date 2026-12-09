@@ -84,6 +84,10 @@
                                              selector:@selector(handleOrientationChanged)
                                                  name:UIDeviceOrientationDidChangeNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleAppDidEnterBackground)
+                                                 name:UIApplicationDidEnterBackgroundNotification
+                                               object:nil];
 
     __weak typeof(self) weakSelf = self;
     for (NSNumber *delayNum in @[@0.5, @1.5, @3.0]) {
@@ -128,6 +132,13 @@
 - (void)handleAppDidBecomeActive {
     dispatch_async(dispatch_get_main_queue(), ^{
         [self ensureOverlayAttached];
+        [self.chatManager startLiveSyncIfNeeded];
+    });
+}
+
+- (void)handleAppDidEnterBackground {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.chatManager stopLiveSync];
     });
 }
 

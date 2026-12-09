@@ -37,7 +37,9 @@
     if (!message || !message.isAuthorizedSource) {
         return NO;
     }
-    if (message.channel < MultiChannelChatChannelNone || message.channel > MultiChannelChatChannelPwf) {
+    BOOL isSystemNotice = (message.channel == 0 || message.channel == MultiChannelChatChannelNone) &&
+                          (message.logChatType >= 3 && message.logChatType <= 9);
+    if (!isSystemNotice && (message.channel < MultiChannelChatChannelNone || message.channel > MultiChannelChatChannelPwf)) {
         return NO;
     }
     if ([self.seenKeys containsObject:message.messageKey]) {
@@ -92,7 +94,7 @@
     }
     NSMutableArray<MultiChannelChatMessage *> *result = [NSMutableArray arrayWithCapacity:self.orderedMessages.count];
     for (MultiChannelChatMessage *msg in self.orderedMessages) {
-        if ([policy isChannelEnabled:msg.channel]) {
+        if ([policy shouldDisplayMessage:msg]) {
             [result addObject:msg];
         }
     }
