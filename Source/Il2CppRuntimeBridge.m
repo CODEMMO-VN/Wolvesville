@@ -630,27 +630,46 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 - (void)invokeVoidMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass {
     if (!obj || !klass) return;
     const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 0);
-    if (!m) return;
+    if (!m) {
+        self.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+        return;
+    }
     Il2CppObject *exc = NULL;
     self.p_runtime_invoke(m, obj, NULL, &exc);
+    if (exc) {
+        self.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+    }
 }
 
 - (Il2CppObject *)invokeObjectMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass {
     if (!obj || !klass) return NULL;
     const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 0);
-    if (!m) return NULL;
+    if (!m) {
+        self.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+        return NULL;
+    }
     Il2CppObject *exc = NULL;
     Il2CppObject *ret = self.p_runtime_invoke(m, obj, NULL, &exc);
-    return exc ? NULL : ret;
+    if (exc) {
+        self.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+        return NULL;
+    }
+    return ret;
 }
 
 - (void)invokeVoidMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass withObjectArg:(Il2CppObject *)arg {
     if (!obj || !klass) return;
     const MethodInfo *m = self.p_class_get_method_from_name(klass, methodName, 1);
-    if (!m) return;
+    if (!m) {
+        self.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+        return;
+    }
     void *params[1] = { arg };
     Il2CppObject *exc = NULL;
     self.p_runtime_invoke(m, obj, params, &exc);
+    if (exc) {
+        self.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+    }
 }
 
 - (void)setGameObject:(Il2CppObject *)goObj active:(BOOL)active {
@@ -658,11 +677,17 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     Il2CppClass *goClass = [self findClassNamespace:"UnityEngine" name:"GameObject"];
     if (!goClass) return;
     const MethodInfo *m = self.p_class_get_method_from_name(goClass, "SetActive", 1);
-    if (!m) return;
+    if (!m) {
+        self.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+        return;
+    }
     uint8_t val = active ? 1 : 0;
     void *params[1] = { &val };
     Il2CppObject *exc = NULL;
     self.p_runtime_invoke(m, goObj, params, &exc);
+    if (exc) {
+        self.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+    }
 }
 
 - (void)restoreTrackedCardEntry:(NSDictionary *)entry gameObjClass:(Il2CppClass *)goClass imageClass:(Il2CppClass *)imgClass {
@@ -1177,6 +1202,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
         Il2CppClass *msgInGameClass = [strongSelf findClassNamespace:"" name:"MessageLogInGame"];
         Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
         if (!chatCtrlClass || !viewDataClass || !msgInGameClass || !inGameClass) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateClassNotFound;
             snap.chatControllerFound = NO;
             snap.diagnosticDetail = @"CLASS_NOT_FOUND: InGameChatLogController/MessageLogViewData/MessageLogInGame";
             return;
@@ -1333,33 +1359,52 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             const MethodInfo *clearMethod = strongSelf.p_class_get_method_from_name(listViewDataClass, "Clear", 0);
             const MethodInfo *addMethod = strongSelf.p_class_get_method_from_name(listViewDataClass, "Add", 1);
             const MethodInfo *reloadMethod = strongSelf.p_class_get_method_from_name(chatCtrlClass, "Reload", 0);
-            BOOL methodsValid = (clearMethod && addMethod && reloadMethod &&
-                                 (!strongSelf.p_method_is_generic ||
-                                  (!strongSelf.p_method_is_generic(clearMethod) &&
-                                   !strongSelf.p_method_is_generic(addMethod) &&
-                                   !strongSelf.p_method_is_generic(reloadMethod))) &&
-                                 (!strongSelf.p_method_get_param_count ||
-                                  (strongSelf.p_method_get_param_count(clearMethod) == 0 &&
-                                   strongSelf.p_method_get_param_count(addMethod) == 1 &&
-                                   strongSelf.p_method_get_param_count(reloadMethod) == 0)));
-            if (methodsValid) {
-                Il2CppObject *exc = NULL;
-                strongSelf.p_runtime_invoke(clearMethod, listViewDataObj, NULL, &exc);
-                if (!exc) {
-                    for (NSString *key in desiredVisibleKeys) {
-                        NSNumber *handleNum = strongSelf.trackedChatRowHandles[key];
-                        if (!handleNum) continue;
-                        Il2CppObject *rowObj = strongSelf.p_gchandle_get_target((uintptr_t)[handleNum unsignedLongLongValue]);
-                        if (!rowObj) continue;
-                        void *addParams[1] = { rowObj };
-                        Il2CppObject *addExc = NULL;
-                        strongSelf.p_runtime_invoke(addMethod, listViewDataObj, addParams, &addExc);
-                    }
-                    Il2CppObject *reloadExc = NULL;
-                    strongSelf.p_runtime_invoke(reloadMethod, chatCtrl, NULL, &reloadExc);
-                    if (!reloadExc) {
-                        snap.filterApplied = YES;
-                        snap.visibleRowCount = desiredVisibleKeys.count;
+            if (!clearMethod || !addMethod || !reloadMethod) {
+                strongSelf.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+            } else {
+                BOOL methodsValid = ((!strongSelf.p_method_is_generic ||
+                                      (!strongSelf.p_method_is_generic(clearMethod) &&
+                                       !strongSelf.p_method_is_generic(addMethod) &&
+                                       !strongSelf.p_method_is_generic(reloadMethod))) &&
+                                     (!strongSelf.p_method_get_param_count ||
+                                      (strongSelf.p_method_get_param_count(clearMethod) == 0 &&
+                                       strongSelf.p_method_get_param_count(addMethod) == 1 &&
+                                       strongSelf.p_method_get_param_count(reloadMethod) == 0)));
+                if (!methodsValid) {
+                    strongSelf.lastBridgeState = Il2CppBridgeStateSignatureMismatch;
+                } else {
+                    Il2CppObject *exc = NULL;
+                    strongSelf.p_runtime_invoke(clearMethod, listViewDataObj, NULL, &exc);
+                    if (exc) {
+                        strongSelf.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+                    } else {
+                        BOOL addFailed = NO;
+                        for (NSString *key in desiredVisibleKeys) {
+                            NSNumber *handleNum = strongSelf.trackedChatRowHandles[key];
+                            if (!handleNum) continue;
+                            Il2CppObject *rowObj = strongSelf.p_gchandle_get_target((uintptr_t)[handleNum unsignedLongLongValue]);
+                            if (!rowObj) continue;
+                            void *addParams[1] = { rowObj };
+                            Il2CppObject *addExc = NULL;
+                            strongSelf.p_runtime_invoke(addMethod, listViewDataObj, addParams, &addExc);
+                            if (addExc) {
+                                addFailed = YES;
+                                break;
+                            }
+                        }
+                        if (addFailed) {
+                            strongSelf.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+                        } else {
+                            Il2CppObject *reloadExc = NULL;
+                            strongSelf.p_runtime_invoke(reloadMethod, chatCtrl, NULL, &reloadExc);
+                            if (reloadExc) {
+                                strongSelf.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+                            } else {
+                                strongSelf.lastBridgeState = Il2CppBridgeStateExecutionConfirmed;
+                                snap.filterApplied = YES;
+                                snap.visibleRowCount = desiredVisibleKeys.count;
+                            }
+                        }
                     }
                 }
             }

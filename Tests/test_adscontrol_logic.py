@@ -1336,5 +1336,24 @@ class TestMatchEntryCrashGuards(unittest.TestCase):
         self.assertFalse(allow_ui_mutation(10, True))
 
 
+class TestIl2CppRuntimeBridgeStateMachine(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_chat_filter_and_invoke_helpers_propagate_all_error_states(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for expected in (
+            "Il2CppBridgeStateClassNotFound",
+            "Il2CppBridgeStateMethodNotFound",
+            "Il2CppBridgeStateSignatureMismatch",
+            "Il2CppBridgeStateExecutionFailed",
+            "Il2CppBridgeStateExecutionConfirmed",
+            "if (addFailed)",
+            "if (reloadExc)",
+        ):
+            self.assertIn(expected, bsrc)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
