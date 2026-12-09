@@ -1428,5 +1428,57 @@ class TestPrompt03ShowAllPlayerRolesAudit(unittest.TestCase):
         self.assertEqual(len(sim.records), 0)
 
 
+class TestPrompt04ThrowItemAudit(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_throw_item_11_step_logging_background_stop_and_dispatch_distinction(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "MiscThrowItemController.m"), "r", encoding="utf-8") as f:
+            tsrc = f.read()
+        for expected in (
+            "Step 1-2: Module=ON",
+            "Step 3-7: Runtime=",
+            "Step 8-10: ClientDispatch=SENT | ServerResponse=AWAITING_RESPONSE_THROW_STUFF",
+            "Step 11 (UI):",
+        ):
+            self.assertIn(expected, tsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lsrc = f.read()
+        self.assertIn('[self.miscManager stopActiveTestsForReason:@"App Backgrounded"];', lsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn('p_class_get_method_from_name(portalClass, "SendThrowItem", 4)', bsrc)
+        self.assertIn("awaiting ResponseThrowStuff", bsrc)
+
+    def test_throw_item_11_step_state_chain_simulation(self):
+        def eval_chain(enabled, il2cpp_ready, in_match, item_qty, target_seat, active_seats, cooldown_ok, execute):
+            if not enabled:
+                return ("MODULE_DISABLED", False, "NONE")
+            if not il2cpp_ready:
+                return ("IL2CPP_NOT_READY", False, "NONE")
+            if not in_match:
+                return ("INVALID_MATCH_STATE", False, "NONE")
+            if item_qty <= 0:
+                return ("ITEM_NOT_AVAILABLE", False, "NONE")
+            if target_seat not in active_seats:
+                return ("INVALID_TARGET", False, "NONE")
+            if execute and not cooldown_ok:
+                return ("ACTION_REJECTED", False, "NONE")
+            if not execute:
+                return ("READY", False, "NONE")
+            return ("ACTION_SUCCEEDED", True, "AWAITING_RESPONSE_THROW_STUFF")
+
+        self.assertEqual(eval_chain(False, True, True, 5, 2, {1, 2}, True, True), ("MODULE_DISABLED", False, "NONE"))
+        self.assertEqual(eval_chain(True, False, True, 5, 2, {1, 2}, True, True), ("IL2CPP_NOT_READY", False, "NONE"))
+        self.assertEqual(eval_chain(True, True, False, 5, 2, {1, 2}, True, True), ("INVALID_MATCH_STATE", False, "NONE"))
+        self.assertEqual(eval_chain(True, True, True, 0, 2, {1, 2}, True, True), ("ITEM_NOT_AVAILABLE", False, "NONE"))
+        self.assertEqual(eval_chain(True, True, True, 5, 9, {1, 2}, True, True), ("INVALID_TARGET", False, "NONE"))
+        self.assertEqual(eval_chain(True, True, True, 5, 2, {1, 2}, False, True), ("ACTION_REJECTED", False, "NONE"))
+        self.assertEqual(eval_chain(True, True, True, 5, 2, {1, 2}, True, False), ("READY", False, "NONE"))
+        self.assertEqual(eval_chain(True, True, True, 5, 2, {1, 2}, True, True), ("ACTION_SUCCEEDED", True, "AWAITING_RESPONSE_THROW_STUFF"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

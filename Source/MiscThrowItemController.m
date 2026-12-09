@@ -60,15 +60,29 @@
         return self.lastDiagnosticCode;
     }
 
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW"
+                                            message:[NSString stringWithFormat:@"Step 1-2: Module=ON | TargetSeat=%ld | Mode=%@",
+                                                     (long)seatIdxTo, execute ? @"Execute(1x)" : @"ValidateOnly"]];
+
     Il2CppThrowItemDiagnosticSnapshot *snap = [[Il2CppRuntimeBridge sharedBridge] inspectOrExecuteThrowItemWithEnabled:self.enabled
                                                                                                          targetSeatIndex:seatIdxTo
                                                                                             executeSingleAuthorizedThrow:execute];
     self.lastDiagnosticCode = snap.diagnosticCode;
     self.detail = snap.diagnosticDetail ?: [MiscModels labelForDiagnosticCode:snap.diagnosticCode];
 
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW"
+                                            message:[NSString stringWithFormat:@"Step 3-7: Runtime=%@ | InMatch=%@ | LocalSeat=%ld | Item=%@ (qty=%ld)",
+                                                     snap.il2cppLoaded ? @"READY" : @"NOT_READY",
+                                                     snap.inMatch ? @"YES" : @"NO",
+                                                     (long)snap.localSeatIndex,
+                                                     snap.selectedItemId ?: @"None",
+                                                     (long)snap.ownedQuantity]];
+
     if (snap.diagnosticCode == ThrowItemDiagActionSucceeded) {
         if (execute && snap.actionInvoked) {
             self.lastDispatchDate = [NSDate date];
+            [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW"
+                                                    message:@"Step 8-10: ClientDispatch=SENT | ServerResponse=AWAITING_RESPONSE_THROW_STUFF"];
         }
         self.status = MiscFeatureStatusEnabled;
     } else if (snap.diagnosticCode == ThrowItemDiagIl2CppNotReady ||
@@ -78,7 +92,10 @@
     } else {
         self.status = MiscFeatureStatusError;
     }
-    [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW" message:self.detail];
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"THROW"
+                                            message:[NSString stringWithFormat:@"Step 11 (UI): [%@] %@",
+                                                     [MiscModels labelForDiagnosticCode:self.lastDiagnosticCode],
+                                                     self.detail]];
     return self.lastDiagnosticCode;
 }
 

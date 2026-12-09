@@ -139,6 +139,7 @@
 - (void)handleAppDidEnterBackground {
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.chatManager stopLiveSync];
+        [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
     });
 }
 
