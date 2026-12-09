@@ -3,6 +3,7 @@
 @interface ShowAllPlayerRolesController ()
 @property (nonatomic, strong, readwrite) PlayerCardRoleRenderer *cardRenderer;
 @property (nonatomic, strong, nullable) NSTimer *liveSyncTimer;
+@property (atomic, assign) BOOL liveSyncRequested;
 @end
 
 @implementation ShowAllPlayerRolesController
@@ -37,11 +38,13 @@
 }
 
 - (void)startLiveSyncWithTickBlock:(void (^)(void))tickBlock {
-    if (self.liveSyncTimer || !tickBlock) return;
+    if (!tickBlock) return;
+    self.liveSyncRequested = YES;
+    if (self.liveSyncTimer) return;
     __weak typeof(self) weakSelf = self;
     dispatch_block_t schedule = ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || strongSelf.liveSyncTimer) return;
+        if (!strongSelf || !strongSelf.liveSyncRequested || strongSelf.liveSyncTimer) return;
         strongSelf.liveSyncTimer = [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer * _Nonnull timer) {
             tickBlock();
         }];
@@ -54,6 +57,7 @@
 }
 
 - (void)stopLiveSync {
+    self.liveSyncRequested = NO;
     __weak typeof(self) weakSelf = self;
     dispatch_block_t invalidate = ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;

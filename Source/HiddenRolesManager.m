@@ -9,6 +9,7 @@
 @property (nonatomic, strong, readwrite) HiddenRolesPresenter *presenter;
 @property (nonatomic, strong, readwrite) HiddenRolesLogger *logger;
 @property (nonatomic, strong, readwrite, nullable) NSDate *lastUpdated;
+@property (atomic, assign) BOOL isRefreshing;
 @end
 
 @implementation HiddenRolesManager
@@ -66,12 +67,20 @@
         }
         return;
     }
+    if (self.isRefreshing) {
+        if (completion) {
+            dispatch_async(dispatch_get_main_queue(), completion);
+        }
+        return;
+    }
+    self.isRefreshing = YES;
     __weak typeof(self) weakSelf = self;
     [self.dataProvider fetchAuthorizedTestSnapshotWithCompletion:^(NSString * _Nullable matchId, HiddenRoleMatchState state, NSArray<HiddenRolePlayerRecord *> * _Nullable records, NSError * _Nullable error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) {
             return;
         }
+        strongSelf.isRefreshing = NO;
         if (error) {
             [strongSelf.logger logError:[NSString stringWithFormat:@"Refresh failed: %@", error.localizedDescription ?: @"Unknown error"]];
         }

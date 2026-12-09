@@ -897,6 +897,23 @@ class TestShowAllPlayerRolesCardDisplay(unittest.TestCase):
         self.assertIn("BOOL domainReady = (hasSymbols && self.p_domain_get() != NULL);", bsrc)
         self.assertIn("self.resolved = domainReady;", bsrc)
 
+    def test_concurrency_and_lifecycle_race_guards(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "ShowAllPlayerRolesController.m"), "r", encoding="utf-8") as f:
+            csrc = f.read()
+        self.assertIn("liveSyncRequested", csrc)
+        self.assertIn("!strongSelf.liveSyncRequested", csrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "HiddenRolesManager.m"), "r", encoding="utf-8") as f:
+            msrc = f.read()
+        self.assertIn("isRefreshing", msrc)
+        self.assertIn("if (self.isRefreshing)", msrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "AdsEntitlementService.m"), "r", encoding="utf-8") as f:
+            asrc = f.read()
+        self.assertIn("checkGeneration", asrc)
+        self.assertIn("strongSelf.checkGeneration != activeGen", asrc)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

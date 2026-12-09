@@ -1,9 +1,10 @@
-# Runtime Bridge Safety Audit (`Source/Il2CppRuntimeBridge.h/.m`)
+# Runtime Bridge & Lifecycle Safety Audit (`Source/`)
 
-- **Commit:** `02ee0e03bc357a44bdca6a3b65daf01ad3199f55`
-- **Cross-Module Safety Checks (`VERIFIED_STATIC`):**
-  1. **No Duplicate Hooks:** Zero method-swizzling or Substrate hooks on Unity methods; all reads/calls run on main thread (`runOnMainThreadSync:`) via `il2cpp_*` C APIs.
-  2. **Non-Latching Delayed Init:** `ensureResolved` only sets `self.resolved = YES` once `hasSymbols && self.p_domain_get() != NULL`, reporting `WAITING_FOR_IL2CPP` until ready.
-  3. **Object Lifetime & Null Guards:** `isUnityObjectAlive:` (`m_CachedPtr != NULL`), `InGameDataAdmin.isQuitting` (`0x159`), and `get_isDead()` (`0x53C5534`) prevent stale pointer dereferences and dead-player badge clobbering.
-  4. **Overload & Signature Validation:** `findNonGenericUnityFindMethod:onObjectClass:` filters `!is_generic && param_count == 1 && param0 == System.Type`; `SendThrowItem(4)` checks `!is_generic && param_count == 4`.
-  5. **Memory & Timer Safety:** Zero retain cycles (`__weak`/`__strong`), non-accumulating `2.0s` timer in `ShowAllPlayerRolesController`, `dealloc` cleanup in `AdsControlLifecycle.m`.
+- **Baseline Commit:** `8377ea8eae21089791b25de916ce5e2cad9e047c`
+- **New Concurrency & Lifecycle Defects Discovered & Fixed (`VERIFIED_SOURCE` / `VERIFIED_TEST`):**
+  1. **Orphaned Async Timer Race (`ShowAllPlayerRolesController.m`):** Calling `stopLiveSync` before a background-queued `dispatch_async(main_queue, schedule)` block executed could allow `liveSyncTimer` to start after `ShowAllPlayerRoles` was turned OFF. Added `atomic` `liveSyncRequested` flag checked inside `schedule`.
+  2. **Re-entrant Double Refresh (`HiddenRolesManager.m`):** `setShowAllPlayerRoles:` + `HiddenRolesSectionView.handleShowRolesChanged:` + `2.0s` timer could launch overlapping `refreshTestDataWithCompletion:` calls. Added `atomic` `isRefreshing` re-entrancy guard.
+  3. **Stale `nw_path_monitor` Completion Race (`AdsEntitlementService.m`):** Disabling `Ads Control` while `verifyWithCompletion:` was in-flight could let `finish` overwrite the OFF state. Added monotonic `checkGeneration` + `adsControlEnabled` check inside `finish`.
+- **Previously Fixed Safety Guards Confirmed Intact (`VERIFIED_SOURCE`):**
+  - `Il2CppRuntimeBridge.m`: `ensureResolved` non-latching early-init guard, `10` `Il2CppBridgeState`s, `isUnityObjectAlive:` (`m_CachedPtr != NULL`), `isQuitting` (`0x159`), `get_isDead()` (`0x53C5534`), and `SendThrowItem(4)` signature validation.
+  - `AdsControlLifecycle.m`: `removeObserver:self` + `clearAllCardIndicators` + `stopActiveTestsForReason:` in `dealloc`.

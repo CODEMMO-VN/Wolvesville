@@ -11,6 +11,7 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
 @property (nonatomic, copy, readwrite) NSString *verificationDetail;
 @property (nonatomic, copy, readwrite) NSString *testStatusText;
 @property (nonatomic, copy, readwrite) NSString *errorReasonText;
+@property (nonatomic, assign) NSUInteger checkGeneration;
 @end
 
 @implementation AdsEntitlementService
@@ -32,6 +33,7 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
 - (void)setAdsControlEnabled:(BOOL)adsControlEnabled {
     _adsControlEnabled = adsControlEnabled;
     if (!adsControlEnabled) {
+        self.checkGeneration++;
         self.isChecking = NO;
         self.testStatusText = @"Test Mode: OFF";
         self.errorReasonText = @"Ads Control is OFF. Test override inactive.";
@@ -58,6 +60,8 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
         return;
     }
     self.isChecking = YES;
+    self.checkGeneration++;
+    NSUInteger activeGen = self.checkGeneration;
     self.currentState = AdsEntitlementStateChecking;
     self.lastErrorCode = AdsEntitlementErrorNone;
     self.testStatusText = @"Test Mode: Checking authorized bridge...";
@@ -75,7 +79,7 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
             handled = YES;
             nw_path_monitor_cancel(monitor);
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf) return;
+            if (!strongSelf || !strongSelf.adsControlEnabled || strongSelf.checkGeneration != activeGen) return;
             strongSelf.isChecking = NO;
             strongSelf.currentState = state;
             strongSelf.lastErrorCode = err;
