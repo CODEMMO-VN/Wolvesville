@@ -129,8 +129,11 @@
 - (void)render {
     for (NSNumber *chNum in [MultiChannelChatFilterPolicy supportedChannels]) {
         MultiChannelChatChannel ch = (MultiChannelChatChannel)[chNum integerValue];
+        BOOL locked = [self.manager.policy isChannelLocked:ch];
         UISwitch *sw = self.channelSwitches[chNum];
         sw.on = [self.manager.policy isChannelEnabled:ch];
+        sw.enabled = !locked;
+        sw.alpha = locked ? 0.85 : 1.0;
         UILabel *countLbl = self.channelCountLabels[chNum];
         countLbl.text = [self.manager channelStatusSummaryForChannel:ch];
     }
@@ -139,6 +142,9 @@
 
 - (void)handleChannelSwitchChanged:(UISwitch *)sender {
     MultiChannelChatChannel ch = (MultiChannelChatChannel)sender.tag;
+    if ([self.manager.policy isChannelLocked:ch] && !sender.isOn) {
+        [sender setOn:YES animated:YES];
+    }
     [self.manager setChannel:ch enabled:sender.isOn];
     [self render];
 }

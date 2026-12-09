@@ -67,6 +67,10 @@
     ];
 }
 
++ (BOOL)isLockableChannel:(MultiChannelChatChannel)channel {
+    return (channel >= MultiChannelChatChannelPublic && channel <= MultiChannelChatChannelHell);
+}
+
 + (NSString *)displayNameForChannel:(MultiChannelChatChannel)channel {
     switch (channel) {
         case MultiChannelChatChannelPublic: return @"Village";
@@ -101,7 +105,23 @@
     self.hellEnabled = NO;
 }
 
+- (BOOL)isChannelLocked:(MultiChannelChatChannel)channel {
+    return ([MultiChannelChatFilterPolicy isLockableChannel:self.lockedChannel] && self.lockedChannel == channel);
+}
+
+- (void)updateLockedChannel:(MultiChannelChatChannel)channel {
+    if ([MultiChannelChatFilterPolicy isLockableChannel:channel]) {
+        self.lockedChannel = channel;
+    } else {
+        // Do not guess or fall back to Village when channel is unknown/invalid/None/pwf
+        self.lockedChannel = 0;
+    }
+}
+
 - (BOOL)isChannelEnabled:(MultiChannelChatChannel)channel {
+    if ([self isChannelLocked:channel]) {
+        return YES;
+    }
     switch (channel) {
         case MultiChannelChatChannelPublic: return self.villageEnabled;
         case MultiChannelChatChannelWerewolves: return self.werewolfEnabled;
@@ -133,6 +153,9 @@
 }
 
 - (void)setChannel:(MultiChannelChatChannel)channel enabled:(BOOL)enabled {
+    if ([self isChannelLocked:channel] && !enabled) {
+        return;
+    }
     switch (channel) {
         case MultiChannelChatChannelPublic: self.villageEnabled = enabled; break;
         case MultiChannelChatChannelWerewolves: self.werewolfEnabled = enabled; break;
@@ -144,24 +167,27 @@
 }
 
 - (void)setAllEnabled:(BOOL)enabled {
-    self.villageEnabled = enabled;
-    self.werewolfEnabled = enabled;
-    self.jailorEnabled = enabled;
-    self.moonLadyEnabled = enabled;
-    self.hellEnabled = enabled;
+    for (NSNumber *chNum in [MultiChannelChatFilterPolicy supportedChannels]) {
+        [self setChannel:(MultiChannelChatChannel)[chNum integerValue] enabled:enabled];
+    }
 }
 
 - (BOOL)allChannelsEnabled {
-    return self.villageEnabled && self.werewolfEnabled && self.jailorEnabled && self.moonLadyEnabled && self.hellEnabled;
+    return [self isChannelEnabled:MultiChannelChatChannelPublic] &&
+           [self isChannelEnabled:MultiChannelChatChannelWerewolves] &&
+           [self isChannelEnabled:MultiChannelChatChannelInJail] &&
+           [self isChannelEnabled:MultiChannelChatChannelInBed] &&
+           [self isChannelEnabled:MultiChannelChatChannelHell];
 }
 
 - (NSUInteger)allowedChannelMask {
     NSUInteger mask = 0;
-    if (self.villageEnabled) mask |= (1u << MultiChannelChatChannelPublic);
-    if (self.werewolfEnabled) mask |= (1u << MultiChannelChatChannelWerewolves);
-    if (self.jailorEnabled) mask |= (1u << MultiChannelChatChannelInJail);
-    if (self.moonLadyEnabled) mask |= (1u << MultiChannelChatChannelInBed);
-    if (self.hellEnabled) mask |= (1u << MultiChannelChatChannelHell);
+    for (NSNumber *chNum in [MultiChannelChatFilterPolicy supportedChannels]) {
+        MultiChannelChatChannel ch = (MultiChannelChatChannel)[chNum integerValue];
+        if ([self isChannelEnabled:ch]) {
+            mask |= (1u << ch);
+        }
+    }
     return mask;
 }
 

@@ -59,12 +59,16 @@ typedef NS_ENUM(NSInteger, MultiChannelChatDataStatus) {
 @property (nonatomic, assign) BOOL jailorEnabled;
 @property (nonatomic, assign) BOOL moonLadyEnabled;
 @property (nonatomic, assign) BOOL hellEnabled;
+@property (nonatomic, assign) MultiChannelChatChannel lockedChannel;
 
 + (instancetype)defaultPolicy;
 + (NSArray<NSNumber *> *)supportedChannels;
++ (BOOL)isLockableChannel:(MultiChannelChatChannel)channel;
 + (NSString *)displayNameForChannel:(MultiChannelChatChannel)channel;
 + (NSString *)enumNameForChannel:(MultiChannelChatChannel)channel;
 
+- (BOOL)isChannelLocked:(MultiChannelChatChannel)channel;
+- (void)updateLockedChannel:(MultiChannelChatChannel)channel;
 - (BOOL)isChannelEnabled:(MultiChannelChatChannel)channel;
 - (BOOL)shouldDisplayMessage:(MultiChannelChatMessage *)message;
 - (void)setChannel:(MultiChannelChatChannel)channel enabled:(BOOL)enabled;

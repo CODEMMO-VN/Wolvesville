@@ -56,7 +56,20 @@ static NSString *const kMultiChatPrefPrefix = @"AdsControl.MultiChannelChat.Ch";
     [ud synchronize];
 }
 
+- (MultiChannelChatChannel)activeLockedChannel {
+    return self.policy.lockedChannel;
+}
+
 - (void)setChannel:(MultiChannelChatChannel)channel enabled:(BOOL)enabled {
+    if ([self.policy isChannelLocked:channel] && !enabled) {
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"CHAT"
+                                                message:[NSString stringWithFormat:@"Blocked OFF on locked active channel %@",
+                                                         [MultiChannelChatFilterPolicy displayNameForChannel:channel]]];
+        if (self.onStateUpdated) {
+            self.onStateUpdated();
+        }
+        return;
+    }
     [self.policy setChannel:channel enabled:enabled];
     [self savePolicy];
     [[AdsDiagnosticLogger sharedLogger] logCategory:@"CHAT"
@@ -103,6 +116,7 @@ static NSString *const kMultiChatPrefPrefix = @"AdsControl.MultiChannelChat.Ch";
 - (void)clearSessionForReason:(NSString *)reason {
     [self stopLiveSync];
     [self.repository resetForMatchId:nil];
+    [self.policy updateLockedChannel:0];
     [[Il2CppRuntimeBridge sharedBridge] clearTrackedChatHandles];
     self.inMatch = NO;
     self.channelChatJoined = 0;
@@ -117,21 +131,44 @@ static NSString *const kMultiChatPrefPrefix = @"AdsControl.MultiChannelChat.Ch";
     if (self.isSyncing) return;
     self.isSyncing = YES;
 
+    // 1. Read authoritative channelChatJoined & messages from IL2CPP without applying stale mask first
+    // if match state or channelChatJoined changed
     BOOL applyLiveFilter = ![self.policy allChannelsEnabled] || self.lastFilterApplied;
     Il2CppLiveChatSnapshot *snap = [[Il2CppRuntimeBridge sharedBridge]
         captureLiveChatSnapshotWithAllowedChannelMask:[self.policy allowedChannelMask]
                                          applyFilter:applyLiveFilter];
 
     BOOL wasInMatch = self.inMatch;
+    MultiChannelChatChannel prevLocked = self.policy.lockedChannel;
     self.inMatch = snap.inMatch;
     self.channelChatJoined = snap.channelChatJoined;
     self.lastFilterApplied = snap.filterApplied;
     self.diagnosticDetail = snap.diagnosticDetail ?: @"Synced";
 
-    if (wasInMatch && !snap.inMatch) {
-        [self.repository resetForMatchId:nil];
-    } else if (snap.inMatch) {
+    if (snap.inMatch) {
+        [self.policy updateLockedChannel:(MultiChannelChatChannel)snap.channelChatJoined];
+        if (prevLocked != self.policy.lockedChannel) {
+            NSString *lockDesc = [MultiChannelChatFilterPolicy isLockableChannel:self.policy.lockedChannel]
+                ? [MultiChannelChatFilterPolicy displayNameForChannel:self.policy.lockedChannel]
+                : @"Unlocked (Unknown/None)";
+            [[AdsDiagnosticLogger sharedLogger] logCategory:@"CHAT"
+                                                    message:[NSString stringWithFormat:@"Active channel lock -> %@", lockDesc]];
+            // Re-apply filter immediately if locked channel changed so newly locked active channel messages show right away
+            if (self.lastFilterApplied || ![self.policy allChannelsEnabled]) {
+                Il2CppLiveChatSnapshot *resync = [[Il2CppRuntimeBridge sharedBridge]
+                    captureLiveChatSnapshotWithAllowedChannelMask:[self.policy allowedChannelMask]
+                                                     applyFilter:YES];
+                self.lastFilterApplied = resync.filterApplied;
+                self.diagnosticDetail = resync.diagnosticDetail ?: self.diagnosticDetail;
+                snap = resync;
+            }
+        }
         [self.repository ingestMessages:snap.messages];
+    } else {
+        [self.policy updateLockedChannel:0];
+        if (wasInMatch) {
+            [self.repository resetForMatchId:nil];
+        }
     }
 
     self.isSyncing = NO;
@@ -147,10 +184,13 @@ static NSString *const kMultiChatPrefPrefix = @"AdsControl.MultiChannelChat.Ch";
 - (NSString *)channelStatusSummaryForChannel:(MultiChannelChatChannel)channel {
     NSUInteger count = [self.repository messageCountForChannel:channel];
     MultiChannelChatDataStatus st = [self.repository dataStatusForChannel:channel];
-    if (count == 0 || st == MultiChannelChatDataStatusNoAuthorizedData) {
-        return @"NO_AUTHORIZED_DATA";
+    NSString *base = (count == 0 || st == MultiChannelChatDataStatusNoAuthorizedData)
+        ? @"NO_AUTHORIZED_DATA"
+        : [NSString stringWithFormat:@"%lu msg", (unsigned long)count];
+    if ([self.policy isChannelLocked:channel]) {
+        return [NSString stringWithFormat:@"LOCKED | %@", base];
     }
-    return [NSString stringWithFormat:@"%lu msg", (unsigned long)count];
+    return base;
 }
 
 - (NSString *)overallStatusSummary {

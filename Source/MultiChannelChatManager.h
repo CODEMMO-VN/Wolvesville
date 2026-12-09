@@ -10,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, readonly) MultiChannelChatRepository *repository;
 @property (nonatomic, assign, readonly) BOOL inMatch;
 @property (nonatomic, assign, readonly) NSInteger channelChatJoined;
+@property (nonatomic, assign, readonly) MultiChannelChatChannel activeLockedChannel;
 @property (nonatomic, assign, readonly) BOOL lastFilterApplied;
 @property (nonatomic, copy, readonly) NSString *diagnosticDetail;
 @property (nonatomic, copy, nullable) void (^onStateUpdated)(void);

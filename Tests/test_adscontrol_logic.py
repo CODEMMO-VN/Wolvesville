@@ -1171,5 +1171,135 @@ class TestMultiChannelChatForensicAudit(unittest.TestCase):
         self.assertIn("self.manager.onStateUpdated = nil;", vsrc)
 
 
+class ActiveLockPolicySim(MultiChannelPolicySim):
+    def __init__(self):
+        super().__init__()
+        self.locked = 0
+
+    def is_lockable(self, ch):
+        return ch in (2, 3, 4, 5, 6)
+
+    def update_locked(self, ch):
+        self.locked = ch if self.is_lockable(ch) else 0
+
+    def is_locked(self, ch):
+        return self.is_lockable(self.locked) and self.locked == ch
+
+    def is_enabled(self, ch):
+        if self.is_locked(ch):
+            return True
+        return self.toggles.get(ch, False)
+
+    def set_channel(self, ch, val):
+        if self.is_locked(ch) and not val:
+            return False
+        if ch in self.toggles:
+            self.toggles[ch] = bool(val)
+        return True
+
+    def set_all(self, val):
+        for k in list(self.toggles.keys()):
+            self.set_channel(k, val)
+
+    def reset_defaults(self):
+        self.toggles = {2: True, 3: False, 4: False, 5: False, 6: False}
+
+
+class TestActiveChannelLock(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_01_to_06_each_active_channel_locked_and_others_toggleable(self):
+        repo = MultiChannelRepoSim()
+        for ch in (2, 3, 4, 5, 6):
+            repo.ingest({"id": f"m{ch}", "seatIdx": 1, "chanel": ch, "timestamp": ch * 10, "message": f"msg{ch}"})
+
+        for active_ch in (2, 3, 4, 5, 6):
+            p = ActiveLockPolicySim()
+            p.update_locked(active_ch)
+            self.assertTrue(p.is_locked(active_ch))
+            self.assertTrue(p.is_enabled(active_ch))
+            # Cannot disable active channel
+            self.assertFalse(p.set_channel(active_ch, False))
+            self.assertTrue(p.is_enabled(active_ch))
+            # Repository filter MUST include active channel messages
+            self.assertIn(active_ch, [m["chanel"] for m in repo.filtered(p)])
+            # Non-active channels can be toggled freely
+            other_ch = 3 if active_ch != 3 else 2
+            self.assertTrue(p.set_channel(other_ch, True))
+            self.assertTrue(p.is_enabled(other_ch))
+            self.assertTrue(p.set_channel(other_ch, False))
+            self.assertFalse(p.is_enabled(other_ch))
+
+    def test_07_to_14_channel_transitions_and_preservation_of_secondary_toggles(self):
+        p = ActiveLockPolicySim()
+        # Start in Village (2), user enables Hell (6)
+        p.update_locked(2)
+        p.set_channel(6, True)
+        # 7. Village -> Werewolf (3): Werewolf locked ON, Village unlocked (stays ON until user turns off), Hell stays ON
+        p.update_locked(3)
+        self.assertTrue(p.is_locked(3))
+        self.assertFalse(p.is_locked(2))
+        self.assertTrue(p.is_enabled(3))
+        self.assertTrue(p.is_enabled(6))
+        self.assertTrue(p.set_channel(2, False))  # old Village can now be turned OFF
+        self.assertFalse(p.is_enabled(2))
+        # 8-11. Werewolf -> Jailor (4) -> Moon Lady (5) -> Hell (6) -> Village (2)
+        for next_ch in (4, 5, 6, 2):
+            prev_ch = p.locked
+            p.update_locked(next_ch)
+            self.assertTrue(p.is_locked(next_ch))
+            self.assertFalse(p.is_locked(prev_ch))
+            self.assertTrue(p.is_enabled(next_ch))
+            # Never auto-enables all 5 channels on transition
+            self.assertFalse(all(p.is_enabled(c) for c in (2, 3, 4, 5, 6)))
+
+    def test_15_to_27_lifecycle_invalid_channel_repo_sync_and_source_audit(self):
+        repo = MultiChannelRepoSim()
+        for ch in (2, 3, 4, 5, 6):
+            repo.ingest({"id": f"x{ch}", "seatIdx": 1, "chanel": ch, "timestamp": ch, "message": f"txt{ch}"})
+
+        p = ActiveLockPolicySim()
+        p.update_locked(5)  # Moon Lady
+        p.set_channel(3, True)  # Werewolf secondary ON
+        # 15. Reconnect keeps lock & secondary toggle, zero duplicates
+        self.assertFalse(repo.ingest({"id": "x5", "seatIdx": 1, "chanel": 5, "timestamp": 5, "message": "txt5"}))
+        self.assertEqual([m["chanel"] for m in repo.filtered(p)], [2, 3, 5])
+        # 17. Match end releases lock
+        p.update_locked(0)
+        self.assertEqual(p.locked, 0)
+        self.assertFalse(p.is_locked(5))
+        # 18-20. Runtime not ready / invalid channel / None / pwf -> never guesses Village lock!
+        for invalid in (-1, 0, 1, 7, 99):
+            p.update_locked(invalid)
+            self.assertEqual(p.locked, 0)
+            self.assertFalse(p.is_locked(2))
+        # 21. Reset defaults while in Werewolf still keeps Werewolf locked ON
+        p.update_locked(3)
+        p.reset_defaults()
+        self.assertTrue(p.is_enabled(3))
+        self.assertTrue(p.is_locked(3))
+        # 25-27. No messages lost after lock transition & Village original chat preserved
+        self.assertEqual(len(repo.messages), 5)
+
+        # Source-level checks across Model, Manager, SectionView
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatModels.m"), "r", encoding="utf-8") as f:
+            msrc = f.read()
+        self.assertIn("isChannelLocked:", msrc)
+        self.assertIn("updateLockedChannel:", msrc)
+        self.assertIn("isLockableChannel:", msrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatManager.m"), "r", encoding="utf-8") as f:
+            mgsrc = f.read()
+        self.assertIn("Blocked OFF on locked active channel", mgsrc)
+        self.assertIn("LOCKED | %@", mgsrc)
+        self.assertIn("Active channel lock ->", mgsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "MultiChannelChatSectionView.m"), "r", encoding="utf-8") as f:
+            vsrc = f.read()
+        self.assertIn("sw.enabled = !locked;", vsrc)
+        self.assertIn("[sender setOn:YES animated:YES];", vsrc)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
