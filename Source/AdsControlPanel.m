@@ -8,6 +8,8 @@
 #import "MultiChannelChatManager.h"
 #import "MultiChannelChatSectionView.h"
 #import "ToolkitDebugSectionView.h"
+#import "F002OutToHomeManager.h"
+#import "F002OutToHomeSectionView.h"
 #import "AdsLogoData.h"
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate>
@@ -57,6 +59,7 @@
 // Modular TEST tab subviews (no business logic in AdsControlPanel)
 @property (nonatomic, strong) MiscSectionView *miscView;
 @property (nonatomic, strong) MultiChannelChatSectionView *multiChannelChatView;
+@property (nonatomic, strong) F002OutToHomeSectionView *outToHomeView;
 @property (nonatomic, strong) ToolkitDebugSectionView *debugView;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
@@ -67,7 +70,8 @@
 - (instancetype)initWithContainerBounds:(CGRect)bounds
                                 opacity:(CGFloat)opacity
                             miscManager:(MiscManager *)miscManager
-                            chatManager:(MultiChannelChatManager *)chatManager {
+                            chatManager:(MultiChannelChatManager *)chatManager
+                       outToHomeManager:(F002OutToHomeManager *)outToHomeManager {
     CGFloat width = MIN(308.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
     CGFloat height = MIN(356.0, MAX(220.0, CGRectGetHeight(bounds) - 24.0));
     self = [super initWithFrame:CGRectMake(0, 0, width, height)];
@@ -89,7 +93,8 @@
         [self buildLayoutWithWidth:width
                             height:height
                        miscManager:miscManager
-                       chatManager:chatManager];
+                       chatManager:chatManager
+                  outToHomeManager:outToHomeManager];
         [self applyTheme];
     }
     return self;
@@ -98,7 +103,8 @@
 - (void)buildLayoutWithWidth:(CGFloat)width
                       height:(CGFloat)height
                  miscManager:(MiscManager *)miscManager
-                 chatManager:(MultiChannelChatManager *)chatManager {
+                 chatManager:(MultiChannelChatManager *)chatManager
+            outToHomeManager:(F002OutToHomeManager *)outToHomeManager {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 42.0)];
     UIPanGestureRecognizer *drag = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleHeaderPan:)];
     drag.delegate = self;
@@ -148,7 +154,8 @@
                            cardW:cardW
                              pad:pad
                      miscManager:miscManager
-                     chatManager:chatManager];
+                     chatManager:chatManager
+                outToHomeManager:outToHomeManager];
     [self showTabIndex:0];
 }
 
@@ -303,18 +310,23 @@
                          cardW:(CGFloat)cardW
                            pad:(CGFloat)pad
                    miscManager:(MiscManager *)miscManager
-                   chatManager:(MultiChannelChatManager *)chatManager {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 698.0)];
+                   chatManager:(MultiChannelChatManager *)chatManager
+              outToHomeManager:(F002OutToHomeManager *)outToHomeManager {
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 816.0)];
 
     _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 204.0)
                                                manager:miscManager];
     [_testPage addSubview:_miscView];
 
-    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 214.0, cardW, 218.0)
+    _outToHomeView = [[F002OutToHomeSectionView alloc] initWithFrame:CGRectMake(pad, 214.0, cardW, 112.0)
+                                                              manager:outToHomeManager];
+    [_testPage addSubview:_outToHomeView];
+
+    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 332.0, cardW, 218.0)
                                                                        manager:chatManager];
     [_testPage addSubview:_multiChannelChatView];
 
-    _debugView = [[ToolkitDebugSectionView alloc] initWithFrame:CGRectMake(pad, 438.0, cardW, 250.0)];
+    _debugView = [[ToolkitDebugSectionView alloc] initWithFrame:CGRectMake(pad, 556.0, cardW, 250.0)];
     [_testPage addSubview:_debugView];
 
     [_bodyScrollView addSubview:_testPage];
@@ -362,6 +374,7 @@
     self.logsTextView.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
 
     [self.miscView applyTheme];
+    [self.outToHomeView applyTheme];
     [self.multiChannelChatView applyTheme];
     [self.debugView applyTheme];
 }
@@ -390,8 +403,9 @@
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
     else if (idx == 4) {
-        contentH = 664.0;
+        contentH = 816.0;
         [self.miscView render];
+        [self.outToHomeView render];
         [self.multiChannelChatView render];
         [self.debugView render];
     }
@@ -475,6 +489,7 @@
 
     self.logsTextView.text = [logger formattedLogs];
     [self.miscView render];
+    [self.outToHomeView render];
     [self.multiChannelChatView render];
     [self.debugView render];
 }

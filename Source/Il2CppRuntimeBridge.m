@@ -1228,4 +1228,121 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     return success;
 }
 
+- (F002MatchSnapshot *)captureF002MatchStateSnapshot {
+    __block F002MatchSnapshot *snap = [[F002MatchSnapshot alloc] init];
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            snap.il2cppLoaded = NO;
+            snap.diagnosticDetail = @"IL2CPP_NOT_READY";
+            return;
+        }
+        snap.il2cppLoaded = YES;
+
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        if (!inGameClass) {
+            snap.diagnosticDetail = @"CLASS_NOT_FOUND: InGameDataAdmin";
+            return;
+        }
+        Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        if (!inGameObj || ![strongSelf isUnityObjectAlive:inGameObj]) {
+            snap.inMatch = NO;
+            snap.diagnosticDetail = @"NO_ACTIVE_MATCH: Lobby or InGameDataAdmin inactive";
+            return;
+        }
+
+        snap.isQuitting = [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO];
+        snap.gameStage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        snap.realtimeConnectionState = [strongSelf readInt32Field:"_realtimeConnectionState" onObject:inGameObj ofClass:inGameClass fallback:0];
+        snap.inMatch = (!snap.isQuitting && snap.gameStage > 0 && snap.gameStage != 8 && snap.gameStage != 10);
+
+        Il2CppObject *matchingObj = [strongSelf readObjectField:"matchingData" onObject:inGameObj ofClass:inGameClass];
+        if (matchingObj) {
+            Il2CppClass *matchClass = strongSelf.p_object_get_class(matchingObj);
+            NSString *mid = [strongSelf readStringField:"matchId" onObject:matchingObj ofClass:matchClass];
+            if (mid.length > 0) {
+                snap.matchId = mid;
+            }
+        }
+
+        Il2CppObject *pcMine = [strongSelf readObjectField:"playerControllerMine" onObject:inGameObj ofClass:inGameClass];
+        if (pcMine && pcClass && [strongSelf isUnityObjectAlive:pcMine]) {
+            snap.localPlayerDead = [strongSelf readBoolField:"isDead" onObject:pcMine ofClass:pcClass fallback:NO];
+            snap.localSeatIndex = [strongSelf readInt32Field:"SeatIndex" onObject:pcMine ofClass:pcClass fallback:-1];
+        }
+
+        snap.diagnosticDetail = [NSString stringWithFormat:@"stage=%ld conn=%@ dead=%@",
+                                 (long)snap.gameStage,
+                                 [F002OutToHomeModels labelForConnectionState:snap.realtimeConnectionState],
+                                 snap.localPlayerDead ? @"YES" : @"NO"];
+    }];
+    return snap;
+}
+
+- (BOOL)executeF002OutToHomeWithoutQuitMessageWithSnapshot:(F002MatchSnapshot * _Nullable *)snapshotOut
+                                          diagnosticDetail:(NSString * _Nullable *)detailOut {
+    F002MatchSnapshot *snap = [self captureF002MatchStateSnapshot];
+    if (snapshotOut) *snapshotOut = snap;
+
+    if (!snap.il2cppLoaded) {
+        if (detailOut) *detailOut = @"OUT_HOME_ERROR: IL2CPP runtime not ready";
+        return NO;
+    }
+    if (!snap.inMatch) {
+        if (detailOut) *detailOut = @"OUT_HOME_ERROR: Not in an active match";
+        return NO;
+    }
+
+    __block BOOL dispatched = NO;
+    __block NSString *detail = @"OUT_HOME_ERROR: Unknown failure";
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            detail = @"OUT_HOME_ERROR: Bridge unavailable";
+            return;
+        }
+        Il2CppClass *evClass = [strongSelf findClassNamespace:"" name:"InGameEventManager"];
+        if (!evClass) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateClassNotFound;
+            detail = @"OUT_HOME_ERROR: InGameEventManager class not found";
+            return;
+        }
+        Il2CppObject *evObj = [strongSelf findActiveUnityObjectOfClass:evClass];
+        if (!evObj || ![strongSelf isUnityObjectAlive:evObj]) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateInvalidObject;
+            detail = @"OUT_HOME_ERROR: InGameEventManager instance inactive";
+            return;
+        }
+        const MethodInfo *quitMethod = strongSelf.p_class_get_method_from_name(evClass, "OnEventPlayerWantToQuit", 1);
+        if (!quitMethod) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateMethodNotFound;
+            detail = @"OUT_HOME_ERROR: OnEventPlayerWantToQuit(1) not resolved";
+            return;
+        }
+
+        // Invoke OnEventPlayerWantToQuit(false) WITHOUT SendQuitGameMessage(ActionReportSuicidal=10)
+        uint8_t isEndGame = 0;
+        void *params[1] = { &isEndGame };
+        Il2CppObject *exc = NULL;
+        strongSelf.p_runtime_invoke(quitMethod, evObj, params, &exc);
+        if (exc) {
+            strongSelf.lastBridgeState = Il2CppBridgeStateExecutionFailed;
+            detail = @"OUT_HOME_ERROR: Exception in OnEventPlayerWantToQuit(false)";
+            return;
+        }
+
+        snap.voluntaryLeaveEventSent = NO;
+        snap.disconnectTriggered = YES;
+        strongSelf.lastBridgeState = Il2CppBridgeStateExecutionConfirmed;
+        dispatched = YES;
+        detail = @"DISCONNECT_DISPATCHED: OnEventPlayerWantToQuit(false) invoked without ActionReportSuicidal(10)";
+    }];
+
+    if (detailOut) *detailOut = detail;
+    return dispatched;
+}
+
 @end

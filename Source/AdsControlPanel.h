@@ -6,6 +6,7 @@
 @class AdsDiagnosticLogger;
 @class MiscManager;
 @class MultiChannelChatManager;
+@class F002OutToHomeManager;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -25,7 +26,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithContainerBounds:(CGRect)bounds
                                 opacity:(CGFloat)opacity
                             miscManager:(MiscManager *)miscManager
-                            chatManager:(MultiChannelChatManager *)chatManager;
+                            chatManager:(MultiChannelChatManager *)chatManager
+                       outToHomeManager:(F002OutToHomeManager *)outToHomeManager;
 - (void)applyTheme;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
 - (void)dismissAnimatedWithCompletion:(nullable void (^)(void))completion;

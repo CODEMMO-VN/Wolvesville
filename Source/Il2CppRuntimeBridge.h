@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import "MiscModels.h"
 #import "MultiChannelChatModels.h"
+#import "F002OutToHomeModels.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -69,6 +70,9 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 - (BOOL)applyFirstNightCurtainRemovalWithEnabled:(BOOL)enabled
                                     updatedCount:(NSUInteger *_Nullable)updatedCount
                                 diagnosticDetail:(NSString * _Nullable * _Nullable)diagnosticDetail;
+- (F002MatchSnapshot *)captureF002MatchStateSnapshot;
+- (BOOL)executeF002OutToHomeWithoutQuitMessageWithSnapshot:(F002MatchSnapshot * _Nullable * _Nullable)snapshotOut
+                                          diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
 
 @end
 

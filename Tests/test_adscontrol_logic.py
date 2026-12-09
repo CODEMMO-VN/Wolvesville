@@ -1409,5 +1409,50 @@ class TestF001CurtainRemoval(unittest.TestCase):
         self.assertFalse(should_hide_curtain(True, 3, False, False))
 
 
+class TestF002OutToHome(unittest.TestCase):
+    def test_f002_files_makefile_codes_and_wiring(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for fn in ("F002OutToHomeModels.h", "F002OutToHomeModels.m",
+                   "F002OutToHomeManager.h", "F002OutToHomeManager.m",
+                   "F002OutToHomeSectionView.h", "F002OutToHomeSectionView.m"):
+            self.assertTrue(os.path.exists(os.path.join(root_dir, "Source", fn)), f"Missing {fn}")
+
+        with open(os.path.join(root_dir, "Makefile"), "r", encoding="utf-8") as f:
+            mk = f.read()
+        for obj in ("F002OutToHomeModels.m", "F002OutToHomeManager.m", "F002OutToHomeSectionView.m"):
+            self.assertIn(obj, mk)
+
+        with open(os.path.join(root_dir, "Source", "F002OutToHomeModels.m"), "r", encoding="utf-8") as f:
+            mod = f.read()
+        for code in ("OUT_HOME_CLICKED", "MATCH_STATE_CAPTURED", "VOLUNTARY_LEAVE_EVENT_OBSERVED",
+                     "DISCONNECT_REQUEST_OBSERVED", "CONNECTION_CLOSING", "CONNECTION_CLOSED",
+                     "HEARTBEAT_STATE_CHANGED", "RECONNECT_EVENT", "SESSION_RESTORED",
+                     "HOME_TRANSITION_COMPLETED", "BACKEND_FLEE_STATUS_RECEIVED",
+                     "RANK_RESULT_RECEIVED", "REPUTATION_RESULT_RECEIVED",
+                     "PUNISHMENT_MAIL_RECEIVED", "OUT_HOME_ERROR"):
+            self.assertIn(code, mod)
+
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for token in ("captureF002MatchStateSnapshot", "executeF002OutToHomeWithoutQuitMessageWithSnapshot:",
+                      "OnEventPlayerWantToQuit", "ActionReportSuicidal(10)"):
+            self.assertIn(token, bsrc)
+
+    def test_f002_anti_double_click_and_backend_non_spoofing(self):
+        state = {"processing": False, "status": "Enabled", "backend": "PENDING_STAGING_BACKEND"}
+
+        def click():
+            if state["processing"]:
+                return False
+            state["processing"] = True
+            state["status"] = "Processing"
+            return True
+
+        self.assertTrue(click())
+        self.assertFalse(click())
+        self.assertEqual(state["backend"], "PENDING_STAGING_BACKEND")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

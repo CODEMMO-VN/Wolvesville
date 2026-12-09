@@ -8,6 +8,7 @@
 #import "AdsDiagnosticLogger.h"
 #import "MiscManager.h"
 #import "MultiChannelChatManager.h"
+#import "F002OutToHomeManager.h"
 #import "ToolkitDebugManager.h"
 
 @interface AdsControlOverlayContainerView : UIView
@@ -42,6 +43,7 @@
 @property (nonatomic, strong) AdsStatusPresenter *statusPresenter;
 @property (nonatomic, strong) MiscManager *miscManager;
 @property (nonatomic, strong) MultiChannelChatManager *chatManager;
+@property (nonatomic, strong) F002OutToHomeManager *outToHomeManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
 - (void)ensureOverlayAttached;
 - (void)togglePanel;
@@ -168,6 +170,7 @@
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
         self.miscManager = [[MiscManager alloc] init];
         self.chatManager = [[MultiChannelChatManager alloc] init];
+        self.outToHomeManager = [[F002OutToHomeManager alloc] init];
         [self.chatManager startLiveSyncIfNeeded];
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
@@ -211,7 +214,8 @@
     AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds
                                                                       opacity:self.settings.menuOpacity
                                                                   miscManager:self.miscManager
-                                                                  chatManager:self.chatManager];
+                                                                  chatManager:self.chatManager
+                                                             outToHomeManager:self.outToHomeManager];
     self.activePanel = panel;
     panel.onCloseTapped = ^{ [weakSelf closePanel]; };
     panel.onMinimizeTapped = ^{
