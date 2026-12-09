@@ -7,9 +7,10 @@
 #import "MiscSectionView.h"
 #import "MultiChannelChatManager.h"
 #import "MultiChannelChatSectionView.h"
-#import "ToolkitDebugSectionView.h"
 #import "F002OutToHomeManager.h"
 #import "F002OutToHomeSectionView.h"
+#import "AnonymousIdentityManager.h"
+#import "AnonymousIdentitySectionView.h"
 #import "AdsLogoData.h"
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate>
@@ -60,7 +61,7 @@
 @property (nonatomic, strong) MiscSectionView *miscView;
 @property (nonatomic, strong) MultiChannelChatSectionView *multiChannelChatView;
 @property (nonatomic, strong) F002OutToHomeSectionView *outToHomeView;
-@property (nonatomic, strong) ToolkitDebugSectionView *debugView;
+@property (nonatomic, strong) AnonymousIdentitySectionView *anonymousIdentityView;
 
 @property (nonatomic, assign) CGPoint dragStartCenter;
 @end
@@ -71,7 +72,8 @@
                                 opacity:(CGFloat)opacity
                             miscManager:(MiscManager *)miscManager
                             chatManager:(MultiChannelChatManager *)chatManager
-                       outToHomeManager:(F002OutToHomeManager *)outToHomeManager {
+                       outToHomeManager:(F002OutToHomeManager *)outToHomeManager
+               anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
     CGFloat width = MIN(308.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
     CGFloat height = MIN(356.0, MAX(220.0, CGRectGetHeight(bounds) - 24.0));
     self = [super initWithFrame:CGRectMake(0, 0, width, height)];
@@ -94,7 +96,8 @@
                             height:height
                        miscManager:miscManager
                        chatManager:chatManager
-                  outToHomeManager:outToHomeManager];
+                  outToHomeManager:outToHomeManager
+          anonymousIdentityManager:anonymousIdentityManager];
         [self applyTheme];
     }
     return self;
@@ -104,7 +107,8 @@
                       height:(CGFloat)height
                  miscManager:(MiscManager *)miscManager
                  chatManager:(MultiChannelChatManager *)chatManager
-            outToHomeManager:(F002OutToHomeManager *)outToHomeManager {
+            outToHomeManager:(F002OutToHomeManager *)outToHomeManager
+    anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 42.0)];
     UIPanGestureRecognizer *drag = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleHeaderPan:)];
     drag.delegate = self;
@@ -155,7 +159,8 @@
                              pad:pad
                      miscManager:miscManager
                      chatManager:chatManager
-                outToHomeManager:outToHomeManager];
+                outToHomeManager:outToHomeManager
+        anonymousIdentityManager:anonymousIdentityManager];
     [self showTabIndex:0];
 }
 
@@ -311,8 +316,9 @@
                            pad:(CGFloat)pad
                    miscManager:(MiscManager *)miscManager
                    chatManager:(MultiChannelChatManager *)chatManager
-              outToHomeManager:(F002OutToHomeManager *)outToHomeManager {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 816.0)];
+              outToHomeManager:(F002OutToHomeManager *)outToHomeManager
+      anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 648.0)];
 
     _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 204.0)
                                                manager:miscManager];
@@ -322,12 +328,13 @@
                                                               manager:outToHomeManager];
     [_testPage addSubview:_outToHomeView];
 
-    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 332.0, cardW, 218.0)
+    _anonymousIdentityView = [[AnonymousIdentitySectionView alloc] initWithFrame:CGRectMake(pad, 332.0, cardW, 80.0)
+                                                                         manager:anonymousIdentityManager];
+    [_testPage addSubview:_anonymousIdentityView];
+
+    _multiChannelChatView = [[MultiChannelChatSectionView alloc] initWithFrame:CGRectMake(pad, 418.0, cardW, 218.0)
                                                                        manager:chatManager];
     [_testPage addSubview:_multiChannelChatView];
-
-    _debugView = [[ToolkitDebugSectionView alloc] initWithFrame:CGRectMake(pad, 556.0, cardW, 250.0)];
-    [_testPage addSubview:_debugView];
 
     [_bodyScrollView addSubview:_testPage];
 }
@@ -375,8 +382,8 @@
 
     [self.miscView applyTheme];
     [self.outToHomeView applyTheme];
+    [self.anonymousIdentityView applyTheme];
     [self.multiChannelChatView applyTheme];
-    [self.debugView applyTheme];
 }
 
 - (void)styleSwitch:(UISwitch *)sw {
@@ -403,11 +410,11 @@
     if (idx == 1) contentH = 276.0;
     else if (idx == 2) contentH = 250.0;
     else if (idx == 4) {
-        contentH = 816.0;
+        contentH = 648.0;
         [self.miscView render];
         [self.outToHomeView render];
+        [self.anonymousIdentityView render];
         [self.multiChannelChatView render];
-        [self.debugView render];
     }
     self.bodyScrollView.contentSize = CGSizeMake(CGRectGetWidth(self.bounds), contentH);
 }
@@ -490,8 +497,8 @@
     self.logsTextView.text = [logger formattedLogs];
     [self.miscView render];
     [self.outToHomeView render];
+    [self.anonymousIdentityView render];
     [self.multiChannelChatView render];
-    [self.debugView render];
 }
 
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container {

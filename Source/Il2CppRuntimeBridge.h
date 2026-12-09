@@ -2,6 +2,7 @@
 #import "MiscModels.h"
 #import "MultiChannelChatModels.h"
 #import "F002OutToHomeModels.h"
+#import "AnonymousIdentityModels.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -73,6 +74,8 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 - (F002MatchSnapshot *)captureF002MatchStateSnapshot;
 - (BOOL)executeF002OutToHomeWithoutQuitMessageWithSnapshot:(F002MatchSnapshot * _Nullable * _Nullable)snapshotOut
                                           diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
+- (NSArray<AnonymousIdentityEntry *> *)inspectAndApplyAnonymousIdentityDisplayWithEnabled:(BOOL)enabled
+                                                                         diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
 
 @end
 

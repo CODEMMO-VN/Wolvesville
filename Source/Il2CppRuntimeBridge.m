@@ -1345,4 +1345,182 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     return dispatched;
 }
 
+- (NSArray<AnonymousIdentityEntry *> *)inspectAndApplyAnonymousIdentityDisplayWithEnabled:(BOOL)enabled
+                                                                         diagnosticDetail:(NSString * _Nullable *)detailOut {
+    __block NSMutableArray<AnonymousIdentityEntry *> *entries = [NSMutableArray array];
+    __block NSString *detail = @"OFF (default chat display)";
+    if (!enabled) {
+        if (detailOut) *detailOut = detail;
+        return entries;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            detail = @"IL2CPP_NOT_READY";
+            return;
+        }
+
+        Il2CppClass *chatCtrlClass = [strongSelf findClassNamespace:"" name:"InGameChatLogController"];
+        Il2CppClass *viewDataClass = [strongSelf findClassNamespace:"" name:"MessageLogViewData"];
+        Il2CppClass *msgInGameClass = [strongSelf findClassNamespace:"" name:"MessageLogInGame"];
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
+        if (!chatCtrlClass || !viewDataClass || !msgInGameClass || !inGameClass || !pcClass || !pdClass) {
+            detail = @"CLASS_NOT_FOUND";
+            return;
+        }
+
+        Il2CppObject *chatCtrl = [strongSelf findActiveUnityObjectOfClass:chatCtrlClass];
+        Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        if (!chatCtrl || ![strongSelf isUnityObjectAlive:chatCtrl] ||
+            !inGameObj || ![strongSelf isUnityObjectAlive:inGameObj] ||
+            [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            detail = @"INACTIVE_MATCH (Lobby)";
+            return;
+        }
+
+        int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        if (stage < 3 || stage > 7) {
+            detail = [NSString stringWithFormat:@"STAGE_GUARD (stage=%d)", stage];
+            return;
+        }
+
+        uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32;
+
+        // Build verified playerId -> SeatIndex map from lsPlayerController
+        NSMutableDictionary<NSString *, NSNumber *> *playerIdToSeat = [NSMutableDictionary dictionary];
+        Il2CppObject *rosterObj = [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass];
+        if (rosterObj) {
+            Il2CppClass *rosterClass = strongSelf.p_object_get_class(rosterObj);
+            Il2CppObject *rosterItems = [strongSelf readObjectField:"_items" onObject:rosterObj ofClass:rosterClass];
+            int32_t rosterSize = [strongSelf readInt32Field:"_size" onObject:rosterObj ofClass:rosterClass fallback:0];
+            if (rosterItems && rosterSize > 0 && rosterSize <= 32) {
+                uint32_t rCap = strongSelf.p_array_length((Il2CppArray *)rosterItems);
+                int32_t rLimit = MIN(rosterSize, (int32_t)rCap);
+                Il2CppObject **rSlots = (Il2CppObject **)((uintptr_t)rosterItems + hdr);
+                for (int32_t r = 0; r < rLimit; r++) {
+                    Il2CppObject *pcObj = rSlots[r];
+                    if (!pcObj || ![strongSelf isUnityObjectAlive:pcObj]) continue;
+                    Il2CppObject *pdObj = [strongSelf readObjectField:"playerData" onObject:pcObj ofClass:pcClass];
+                    if (!pdObj) continue;
+                    NSString *pid = [strongSelf readStringField:"id" onObject:pdObj ofClass:pdClass];
+                    int32_t sIdx = [strongSelf readInt32Field:"seatIdx" onObject:pdObj ofClass:pdClass fallback:-1];
+                    if (pid.length > 0 && sIdx >= 0) {
+                        playerIdToSeat[pid] = @(sIdx);
+                    }
+                }
+            }
+        }
+
+        Il2CppObject *listViewDataObj = [strongSelf readObjectField:"_lsMessageViewData" onObject:chatCtrl ofClass:chatCtrlClass];
+        if (!listViewDataObj) {
+            detail = @"NO_CHAT_VIEW_DATA";
+            return;
+        }
+        Il2CppClass *listViewDataClass = strongSelf.p_object_get_class(listViewDataObj);
+        Il2CppObject *viewItemsObj = [strongSelf readObjectField:"_items" onObject:listViewDataObj ofClass:listViewDataClass];
+        int32_t viewSize = [strongSelf readInt32Field:"_size" onObject:listViewDataObj ofClass:listViewDataClass fallback:0];
+        if (!viewItemsObj || viewSize <= 0) {
+            detail = @"NO_MESSAGES_YET";
+            return;
+        }
+
+        uint32_t rowCap = strongSelf.p_array_length((Il2CppArray *)viewItemsObj);
+        uint32_t rowCount = MIN((uint32_t)viewSize, rowCap);
+        Il2CppObject **rowElems = (Il2CppObject **)((uintptr_t)viewItemsObj + hdr);
+
+        FieldInfo *hideSeatField = strongSelf.p_class_get_field_from_name(msgInGameClass, "isHideSeat");
+        BOOL changedUiMask = NO;
+        NSUInteger resolvedCount = 0;
+        NSUInteger maskedCount = 0;
+
+        for (uint32_t i = 0; i < rowCount; i++) {
+            Il2CppObject *rowObj = rowElems[i];
+            if (!rowObj) continue;
+            Il2CppObject *innerList = [strongSelf readObjectField:"_lsMessage" onObject:rowObj ofClass:viewDataClass];
+            if (!innerList) continue;
+            Il2CppClass *innerClass = strongSelf.p_object_get_class(innerList);
+            Il2CppObject *innerItems = [strongSelf readObjectField:"_items" onObject:innerList ofClass:innerClass];
+            int32_t innerSize = [strongSelf readInt32Field:"_size" onObject:innerList ofClass:innerClass fallback:0];
+            if (!innerItems || innerSize <= 0) continue;
+
+            uint32_t mCap = strongSelf.p_array_length((Il2CppArray *)innerItems);
+            uint32_t mCount = MIN((uint32_t)innerSize, mCap);
+            Il2CppObject **msgElems = (Il2CppObject **)((uintptr_t)innerItems + hdr);
+
+            for (uint32_t j = 0; j < mCount; j++) {
+                Il2CppObject *msgObj = msgElems[j];
+                if (!msgObj) continue;
+
+                int32_t chanel = [strongSelf readInt32Field:"chanel" onObject:msgObj ofClass:msgInGameClass fallback:2];
+                BOOL isHideSeat = [strongSelf readBoolField:"isHideSeat" onObject:msgObj ofClass:msgInGameClass fallback:NO];
+                BOOL isTargetRoleChannel = (chanel == 4 || chanel == 5 || chanel == 6 || isHideSeat);
+                if (!isTargetRoleChannel) continue;
+
+                int32_t rawSeat = [strongSelf readInt32Field:"seatIdx" onObject:msgObj ofClass:msgInGameClass fallback:-1];
+                NSString *senderId = [strongSelf readStringField:"playerId" onObject:msgObj ofClass:msgInGameClass];
+                NSString *senderName = [strongSelf readStringField:"displayNameToShow" onObject:msgObj ofClass:msgInGameClass];
+                if (senderName.length == 0) {
+                    senderName = [strongSelf readStringField:"displayName" onObject:msgObj ofClass:msgInGameClass];
+                }
+
+                NSInteger verifiedSeat = -1;
+                if (rawSeat >= 0) {
+                    verifiedSeat = rawSeat;
+                } else if (senderId.length > 0 && playerIdToSeat[senderId] != nil) {
+                    verifiedSeat = [playerIdToSeat[senderId] integerValue];
+                }
+
+                AnonymousIdentityEntry *entry = [[AnonymousIdentityEntry alloc] init];
+                entry.channel = chanel;
+                entry.rawSeatIndex = rawSeat;
+                entry.senderId = senderId ?: @"";
+                entry.senderName = senderName.length > 0 ? senderName : @"Unknown";
+                entry.isHideSeat = isHideSeat;
+
+                if (verifiedSeat >= 0) {
+                    entry.displaySeatNumber = verifiedSeat + 1;
+                    entry.status = AnonymousIdentityStatusResolved;
+                    resolvedCount++;
+
+                    // Only unmask UI flag when valid non-negative seat was legitimately sent by server
+                    if (isHideSeat && hideSeatField) {
+                        uint8_t zero = 0;
+                        strongSelf.p_field_set_value(msgObj, hideSeatField, &zero);
+                        changedUiMask = YES;
+                    }
+                } else if (senderId.length > 0) {
+                    entry.status = AnonymousIdentityStatusUnmapped;
+                    maskedCount++;
+                } else {
+                    entry.status = AnonymousIdentityStatusServerMasked;
+                    maskedCount++;
+                }
+
+                [entries addObject:entry];
+                if (entries.count > 20) {
+                    [entries removeObjectAtIndex:0];
+                }
+            }
+        }
+
+        if (changedUiMask) {
+            const MethodInfo *reloadMethod = strongSelf.p_class_get_method_from_name(chatCtrlClass, "Reload", 0);
+            if (reloadMethod) {
+                Il2CppObject *exc = NULL;
+                strongSelf.p_runtime_invoke(reloadMethod, chatCtrl, NULL, &exc);
+            }
+        }
+
+        detail = [NSString stringWithFormat:@"Resolved=%lu | ServerMasked/Unmapped=%lu",
+                  (unsigned long)resolvedCount, (unsigned long)maskedCount];
+    }];
+
+    if (detailOut) *detailOut = detail;
+    return [entries copy];
+}
+
 @end

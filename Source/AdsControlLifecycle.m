@@ -9,6 +9,7 @@
 #import "MiscManager.h"
 #import "MultiChannelChatManager.h"
 #import "F002OutToHomeManager.h"
+#import "AnonymousIdentityManager.h"
 #import "ToolkitDebugManager.h"
 
 @interface AdsControlOverlayContainerView : UIView
@@ -44,6 +45,7 @@
 @property (nonatomic, strong) MiscManager *miscManager;
 @property (nonatomic, strong) MultiChannelChatManager *chatManager;
 @property (nonatomic, strong) F002OutToHomeManager *outToHomeManager;
+@property (nonatomic, strong) AnonymousIdentityManager *anonymousIdentityManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
 - (void)ensureOverlayAttached;
 - (void)togglePanel;
@@ -101,6 +103,7 @@
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self.miscManager stopActiveTestsForReason:@"Lifecycle Dealloc"];
+    [self.anonymousIdentityManager stopWatcherForReason:@"Lifecycle Dealloc"];
     [self.chatManager clearSessionForReason:@"Lifecycle Dealloc"];
     [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Dealloc"];
     [[ToolkitDebugManager sharedManager].logger flushToDiskAsync];
@@ -136,6 +139,7 @@
         [self ensureOverlayAttached];
         [self.chatManager startLiveSyncIfNeeded];
         [self.miscManager applyFirstNightCurtainRemovalIfNeeded];
+        [self.anonymousIdentityManager refreshNow];
     });
 }
 
@@ -143,6 +147,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.chatManager stopLiveSync];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
+        [self.anonymousIdentityManager stopWatcherForReason:@"App Backgrounded"];
         [[ToolkitDebugManager sharedManager] handleAppDidEnterBackground];
     });
 }
@@ -171,6 +176,7 @@
         self.miscManager = [[MiscManager alloc] init];
         self.chatManager = [[MultiChannelChatManager alloc] init];
         self.outToHomeManager = [[F002OutToHomeManager alloc] init];
+        self.anonymousIdentityManager = [[AnonymousIdentityManager alloc] init];
         [self.chatManager startLiveSyncIfNeeded];
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
@@ -215,7 +221,8 @@
                                                                       opacity:self.settings.menuOpacity
                                                                   miscManager:self.miscManager
                                                                   chatManager:self.chatManager
-                                                             outToHomeManager:self.outToHomeManager];
+                                                             outToHomeManager:self.outToHomeManager
+                                                     anonymousIdentityManager:self.anonymousIdentityManager];
     self.activePanel = panel;
     panel.onCloseTapped = ^{ [weakSelf closePanel]; };
     panel.onMinimizeTapped = ^{

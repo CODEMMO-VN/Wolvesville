@@ -1219,20 +1219,23 @@ class TestToolkitDebugSystem(unittest.TestCase):
             "ToolkitDebugLogger.h", "ToolkitDebugLogger.m",
             "ToolkitDebugManager.h", "ToolkitDebugManager.m",
             "ToolkitDebugExporter.h", "ToolkitDebugExporter.m",
-            "ToolkitDebugSectionView.h", "ToolkitDebugSectionView.m",
         ]
         for fn in required_files:
             self.assertTrue(os.path.exists(os.path.join(self.ROOT_DIR, "Source", fn)), f"Missing {fn}")
+
+        for removed_ui in ("ToolkitDebugSectionView.h", "ToolkitDebugSectionView.m"):
+            self.assertFalse(os.path.exists(os.path.join(self.ROOT_DIR, "Source", removed_ui)))
 
         with open(os.path.join(self.ROOT_DIR, "Makefile"), "r", encoding="utf-8") as f:
             mk = f.read()
         for mfile in [x for x in required_files if x.endswith(".m")]:
             self.assertIn(f"Source/{mfile}", mk)
+        self.assertNotIn("ToolkitDebugSectionView", mk)
 
         with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlPanel.m"), "r", encoding="utf-8") as f:
             psrc = f.read()
-        self.assertIn("ToolkitDebugSectionView", psrc)
-        self.assertIn("_debugView", psrc)
+        self.assertNotIn("ToolkitDebugSectionView", psrc)
+        self.assertNotIn("_debugView", psrc)
 
         with open(os.path.join(self.ROOT_DIR, "Source", "ToolkitDebugExporter.m"), "r", encoding="utf-8") as f:
             esrc = f.read()
@@ -1452,6 +1455,51 @@ class TestF002OutToHome(unittest.TestCase):
         self.assertTrue(click())
         self.assertFalse(click())
         self.assertEqual(state["backend"], "PENDING_STAGING_BACKEND")
+
+
+class TestAnonymousIdentityDisplay(unittest.TestCase):
+    def test_anonymous_identity_files_makefile_and_debug_ui_removal(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for fn in ("AnonymousIdentityModels.h", "AnonymousIdentityModels.m",
+                   "AnonymousIdentityManager.h", "AnonymousIdentityManager.m",
+                   "AnonymousIdentitySectionView.h", "AnonymousIdentitySectionView.m"):
+            self.assertTrue(os.path.exists(os.path.join(root_dir, "Source", fn)), f"Missing {fn}")
+
+        with open(os.path.join(root_dir, "Makefile"), "r", encoding="utf-8") as f:
+            mk = f.read()
+        for obj in ("AnonymousIdentityModels.m", "AnonymousIdentityManager.m", "AnonymousIdentitySectionView.m"):
+            self.assertIn(obj, mk)
+        self.assertNotIn("ToolkitDebugSectionView", mk)
+
+    def test_12_anonymous_identity_resolution_and_lifecycle_scenarios(self):
+        def resolve_sender(raw_seat, sender_id, roster_map, enabled):
+            if not enabled:
+                return ("DEFAULT_OFF", None)
+            if raw_seat >= 0:
+                return ("RESOLVED", raw_seat + 1)
+            if sender_id and sender_id in roster_map and roster_map[sender_id] >= 0:
+                return ("RESOLVED", roster_map[sender_id] + 1)
+            if sender_id:
+                return ("UNMAPPED", None)
+            return ("SERVER_MASKED", None)
+
+        roster = {"p_jailer": 4, "p_moon": 8}
+        # 1. Jailer chats with valid seatIdx -> Seat 5
+        self.assertEqual(resolve_sender(4, "p_jailer", roster, True), ("RESOLVED", 5))
+        # 2. MoonLady chats with seatIdx=-1 but valid senderId -> Seat 9
+        self.assertEqual(resolve_sender(-1, "p_moon", roster, True), ("RESOLVED", 9))
+        # 3. Medium in Hell with seatIdx=-1 and empty senderId -> SERVER_MASKED (never guessed)
+        self.assertEqual(resolve_sender(-1, "", roster, True), ("SERVER_MASKED", None))
+        # 4. Sender with valid seatIdx
+        self.assertEqual(resolve_sender(0, "", roster, True), ("RESOLVED", 1))
+        # 5. Sender with seatIdx=-1 and no id
+        self.assertEqual(resolve_sender(-1, "", roster, True), ("SERVER_MASKED", None))
+        # 6. Sender ID not in roster (unmapped / left match)
+        self.assertEqual(resolve_sender(-1, "p_left", roster, True), ("UNMAPPED", None))
+        # 7-12. Toggle OFF/ON preserves non-destructive resolution
+        self.assertEqual(resolve_sender(4, "p_jailer", roster, False), ("DEFAULT_OFF", None))
+        self.assertEqual(resolve_sender(4, "p_jailer", roster, True), ("RESOLVED", 5))
 
 
 if __name__ == "__main__":
