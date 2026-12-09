@@ -53,6 +53,8 @@ typedef Il2CppClass *(*fn_il2cpp_class_from_type)(const Il2CppType *type);
 typedef uint32_t (*fn_il2cpp_gchandle_new)(Il2CppObject *obj, bool pinned);
 typedef Il2CppObject *(*fn_il2cpp_gchandle_get_target)(uint32_t gchandle);
 typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
+typedef void *(*fn_il2cpp_thread_current)(void);
+typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 
 @interface Il2CppRuntimeBridge ()
 @property (nonatomic, assign) BOOL resolved;
@@ -85,6 +87,8 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
 @property (nonatomic, assign) fn_il2cpp_gchandle_new p_gchandle_new;
 @property (nonatomic, assign) fn_il2cpp_gchandle_get_target p_gchandle_get_target;
 @property (nonatomic, assign) fn_il2cpp_gchandle_free p_gchandle_free;
+@property (nonatomic, assign) fn_il2cpp_thread_current p_thread_current;
+@property (nonatomic, assign) fn_il2cpp_thread_attach p_thread_attach;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *trackedChatRowHandles;
 @property (nonatomic, strong) NSMutableArray<NSString *> *trackedChatRowOrder;
 @property (nonatomic, assign) uintptr_t trackedChatControllerPtr;
@@ -162,6 +166,8 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
     self.p_gchandle_new = (fn_il2cpp_gchandle_new)dlsym(handle, "il2cpp_gchandle_new");
     self.p_gchandle_get_target = (fn_il2cpp_gchandle_get_target)dlsym(handle, "il2cpp_gchandle_get_target");
     self.p_gchandle_free = (fn_il2cpp_gchandle_free)dlsym(handle, "il2cpp_gchandle_free");
+    self.p_thread_current = (fn_il2cpp_thread_current)dlsym(handle, "il2cpp_thread_current");
+    self.p_thread_attach = (fn_il2cpp_thread_attach)dlsym(handle, "il2cpp_thread_attach");
 
     BOOL hasSymbols = (self.p_domain_get &&
                        self.p_domain_get_assemblies &&
@@ -357,11 +363,24 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
     }
 }
 
+- (void)ensureIl2CppThreadAttached {
+    if (self.p_domain_get && self.p_thread_current && self.p_thread_attach) {
+        Il2CppDomain *domain = self.p_domain_get();
+        if (domain && self.p_thread_current() == NULL) {
+            self.p_thread_attach(domain);
+        }
+    }
+}
+
 - (void)runOnMainThreadSync:(dispatch_block_t)block {
-    if ([NSThread isMainThread]) {
+    dispatch_block_t wrapped = ^{
+        [self ensureIl2CppThreadAttached];
         block();
+    };
+    if ([NSThread isMainThread]) {
+        wrapped();
     } else {
-        dispatch_sync(dispatch_get_main_queue(), block);
+        dispatch_sync(dispatch_get_main_queue(), wrapped);
     }
 }
 
@@ -700,6 +719,11 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
             [trackedCards removeAllObjects];
             return;
         }
+        int32_t cardStage = inGameObj ? [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0] : 0;
+        if (cardStage < 3 || cardStage == 8 || cardStage == 10) {
+            // Defer card UI mutation during Waiting(1) / RolePick(2) / End(8,10) so Unity scene objects finish initializing
+            return;
+        }
 
         Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
         Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
@@ -752,6 +776,8 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
             Il2CppObject *maskObj = [strongSelf readObjectField:"_goMaskRoleRevealed" onObject:pc ofClass:pcClass];
             if (!maskObj || ![strongSelf isUnityObjectAlive:maskObj]) continue;
             Il2CppObject *imgObj = [strongSelf readObjectField:"_imgRoleRevealed" onObject:pc ofClass:pcClass];
+            Il2CppObject *assetsMgrObj = [strongSelf readObjectField:"_assetsManager" onObject:pc ofClass:pcClass];
+            if (!imgObj || ![strongSelf isUnityObjectAlive:imgObj] || !assetsMgrObj) continue;
 
             Il2CppObject *pd = [strongSelf readObjectField:"playerData" onObject:pc ofClass:pcClass];
             NSString *pid = [strongSelf readStringField:"id" onObject:pd ofClass:pdClass];
@@ -1293,11 +1319,29 @@ typedef void (*fn_il2cpp_gchandle_free)(uint32_t gchandle);
         snap.totalTrackedRowCount = strongSelf.trackedChatRowOrder.count;
         snap.visibleRowCount = liveVisibleKeys.count;
 
-        if (applyFilter && canUseGCHandle && ![liveVisibleKeys isEqualToArray:desiredVisibleKeys]) {
+        BOOL chatStageReadyForFilter = (stage >= 3 && stage <= 7);
+        Il2CppObject *scrollerObj = [strongSelf readObjectField:"_enhancedScroller" onObject:chatCtrl ofClass:chatCtrlClass];
+        Il2CppObject *chatCanvasObj = [strongSelf readObjectField:"_rectChatCanvas" onObject:chatCtrl ofClass:chatCtrlClass];
+        Il2CppObject *checkTxtObj = [strongSelf readObjectField:"_txtCheckTextSize" onObject:chatCtrl ofClass:chatCtrlClass];
+        BOOL chatUiReadyForReload = (scrollerObj != NULL && [strongSelf isUnityObjectAlive:scrollerObj] &&
+                                     chatCanvasObj != NULL && [strongSelf isUnityObjectAlive:chatCanvasObj] &&
+                                     checkTxtObj != NULL && [strongSelf isUnityObjectAlive:checkTxtObj]);
+
+        if (applyFilter && chatStageReadyForFilter && chatUiReadyForReload && canUseGCHandle &&
+            ![liveVisibleKeys isEqualToArray:desiredVisibleKeys]) {
             const MethodInfo *clearMethod = strongSelf.p_class_get_method_from_name(listViewDataClass, "Clear", 0);
             const MethodInfo *addMethod = strongSelf.p_class_get_method_from_name(listViewDataClass, "Add", 1);
             const MethodInfo *reloadMethod = strongSelf.p_class_get_method_from_name(chatCtrlClass, "Reload", 0);
-            if (clearMethod && addMethod && reloadMethod) {
+            BOOL methodsValid = (clearMethod && addMethod && reloadMethod &&
+                                 (!strongSelf.p_method_is_generic ||
+                                  (!strongSelf.p_method_is_generic(clearMethod) &&
+                                   !strongSelf.p_method_is_generic(addMethod) &&
+                                   !strongSelf.p_method_is_generic(reloadMethod))) &&
+                                 (!strongSelf.p_method_get_param_count ||
+                                  (strongSelf.p_method_get_param_count(clearMethod) == 0 &&
+                                   strongSelf.p_method_get_param_count(addMethod) == 1 &&
+                                   strongSelf.p_method_get_param_count(reloadMethod) == 0)));
+            if (methodsValid) {
                 Il2CppObject *exc = NULL;
                 strongSelf.p_runtime_invoke(clearMethod, listViewDataObj, NULL, &exc);
                 if (!exc) {

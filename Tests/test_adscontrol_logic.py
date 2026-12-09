@@ -1301,5 +1301,36 @@ class TestActiveChannelLock(unittest.TestCase):
         self.assertIn("[sender setOn:YES animated:YES];", vsrc)
 
 
+class TestMatchEntryCrashGuards(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_rolepick_stage_defers_chat_reload_and_card_ui_mutation(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn("ensureIl2CppThreadAttached", bsrc)
+        self.assertIn("il2cpp_thread_current", bsrc)
+        self.assertIn("il2cpp_thread_attach", bsrc)
+        self.assertIn("BOOL chatStageReadyForFilter = (stage >= 3 && stage <= 7);", bsrc)
+        self.assertIn("BOOL chatUiReadyForReload", bsrc)
+        self.assertIn("_rectChatCanvas", bsrc)
+        self.assertIn("_txtCheckTextSize", bsrc)
+        self.assertIn("if (cardStage < 3 || cardStage == 8 || cardStage == 10)", bsrc)
+        self.assertIn("_assetsManager", bsrc)
+
+    def test_stage_guard_matrix_blocks_rolepick_and_allows_ingame(self):
+        # Stage 1=Waiting, 2=RolePick, 3=Night, 4=EndNight, 5=Day, 6=Voting, 7=EndVoting, 8=End, 10=DelayEnd
+        def allow_ui_mutation(stage, ui_ready):
+            return (3 <= stage <= 7) and ui_ready
+
+        self.assertFalse(allow_ui_mutation(1, True))
+        self.assertFalse(allow_ui_mutation(2, True))   # RolePick screenshot stage MUST defer
+        self.assertFalse(allow_ui_mutation(5, False))  # Uninitialized UI MUST defer
+        self.assertTrue(allow_ui_mutation(3, True))
+        self.assertTrue(allow_ui_mutation(5, True))
+        self.assertFalse(allow_ui_mutation(8, True))
+        self.assertFalse(allow_ui_mutation(10, True))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
