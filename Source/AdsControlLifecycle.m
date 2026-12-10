@@ -88,6 +88,10 @@
                                              selector:@selector(handleAppDidEnterBackground)
                                                  name:UIApplicationDidEnterBackgroundNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleAppWillTerminate)
+                                                 name:UIApplicationWillTerminateNotification
+                                               object:nil];
 
     __weak typeof(self) weakSelf = self;
     for (NSNumber *delayNum in @[@0.5, @1.5, @3.0]) {
@@ -134,6 +138,9 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Foreground"];
         [self ensureOverlayAttached];
+        if (self.settings.adsControlEnabled) {
+            [[Il2CppRuntimeBridge sharedBridge] applyAdsControlTestSuppressionWithEnabled:YES];
+        }
         [self.miscManager applyFirstNightCurtainRemovalIfNeeded];
         [self.anonymousIdentityManager startWatcherIfNeeded];
         [self.anonymousIdentityManager refreshNow];
@@ -142,10 +149,16 @@
 
 - (void)handleAppDidEnterBackground {
     dispatch_async(dispatch_get_main_queue(), ^{
+        [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
         [self.anonymousIdentityManager stopWatcherForReason:@"App Backgrounded"];
         [[ToolkitDebugManager sharedManager] handleAppDidEnterBackground];
     });
+}
+
+- (void)handleAppWillTerminate {
+    [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
+    [[ToolkitDebugManager sharedManager].logger flushToDiskAsync];
 }
 
 - (void)handleOrientationChanged {
@@ -168,6 +181,9 @@
         self.settings = [[AdsControlSettings alloc] init];
         self.entitlementService = [[AdsEntitlementService alloc] init];
         self.entitlementService.adsControlEnabled = self.settings.adsControlEnabled;
+        if (self.settings.adsControlEnabled) {
+            [[Il2CppRuntimeBridge sharedBridge] applyAdsControlTestSuppressionWithEnabled:YES];
+        }
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
         self.miscManager = [[MiscManager alloc] init];
         self.outToHomeManager = [[F002OutToHomeManager alloc] init];

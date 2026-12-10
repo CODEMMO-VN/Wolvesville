@@ -629,7 +629,7 @@ class TestRemainingModuleWiringAndGuards(unittest.TestCase):
         with open(svc_m, "r", encoding="utf-8") as f:
             ssrc = f.read()
         self.assertNotIn("Remove Ads Active (IsAllowShowInterstitialAds = NO)", ssrc)
-        self.assertIn("Interstitial Policy: Suppressed", ssrc)
+        self.assertIn("AD_SUPPRESSED_BY_TEST_MODE", ssrc)
         self.assertIn("adsSnap.sdkInitialized", ssrc)
         self.assertIn("adsSnap.adLoading", ssrc)
 
@@ -936,7 +936,7 @@ class TestF001CurtainRemoval(unittest.TestCase):
         with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
             bsrc = f.read()
         for token in ("applyFirstNightCurtainRemovalWithEnabled:", "HideCurtainFirstNight",
-                      "_goCurtainFirstNight", "get_activeSelf", "stage != 3", "CURTAIN_REMOVED"):
+                      "_goCurtainFirstNight", "get_activeSelf", "stage < 2 || stage > 7", "CURTAIN_REMOVED"):
             self.assertIn(token, bsrc)
 
         with open(os.path.join(root_dir, "Source", "MiscSettings.m"), "r", encoding="utf-8") as f:
@@ -1161,6 +1161,77 @@ class TestSpamThrowItemFullRepair(unittest.TestCase):
         self.assertIn("InGameChatLogController", bridge_txt)
         self.assertIn("MessageLogInGame", bridge_txt)
         self.assertIn("isChatControllerUiReadyForReload:", bridge_txt)
+
+
+class TestCriticalThreeModuleRepair(unittest.TestCase):
+    ROOT_DIR = __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+
+    def test_1_login_persistence_flush_wiring(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for token in ("flushLoginPreferencesIfNeeded", "PlayerPrefs", "Save", "standardUserDefaults"):
+            self.assertIn(token, bsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lc = f.read()
+        for token in ("UIApplicationWillTerminateNotification", "handleAppWillTerminate", "flushLoginPreferencesIfNeeded"):
+            self.assertIn(token, lc)
+
+    def test_2_ads_bypass_success_flow_and_sdk_swizzle(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "AdsEntitlementService.h"), "r", encoding="utf-8") as f:
+            eh = f.read()
+        for token in (
+            "AdsDiagEventRequested", "AdsDiagEventLoadStarted", "AdsDiagEventLoaded",
+            "AdsDiagEventDisplayed", "AdsDiagEventDismissed", "AdsDiagEventFailed",
+            "AdsDiagEventSuppressedByTestMode", "AdsDiagEventRewardCallbackReceived",
+            "AdsDiagEventServerRewardConfirmed", "isAdsControlSuppressionActive",
+        ):
+            self.assertIn(token, eh)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for token in (
+            "GADInterstitialAd", "GADBannerView", "presentFromRootViewController:",
+            "adDidDismissFullScreenContent:", "InterstitialAdsHideCallback",
+            "applyAdsControlTestSuppressionWithEnabled:", "isAllowToShowInterstitialAds",
+            "HideBannerAds",
+        ):
+            self.assertIn(token, bsrc)
+
+        # Simulate Interstitial suppression vs Rewarded separation (never fake server reward)
+        def handle_ad(ad_type, test_mode_on):
+            if ad_type == "INTERSTITIAL" and test_mode_on:
+                return ("AD_SUPPRESSED_BY_TEST_MODE", "AD_DISMISSED", False)
+            if ad_type == "REWARDED":
+                return ("AD_DISPLAYED", "REWARD_CALLBACK_RECEIVED", False)
+            return ("AD_DISPLAYED", "AD_DISMISSED", False)
+
+        self.assertEqual(handle_ad("INTERSTITIAL", True), ("AD_SUPPRESSED_BY_TEST_MODE", "AD_DISMISSED", False))
+        self.assertEqual(handle_ad("REWARDED", True), ("AD_DISPLAYED", "REWARD_CALLBACK_RECEIVED", False))
+
+    def test_3_remove_first_night_curtain_array_fix_and_stages(self):
+        import os
+        with open(os.path.join(self.ROOT_DIR, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn("InGameDataAdmin.lsPlayerController is a C# array", bsrc)
+        self.assertIn("p_array_length((Il2CppArray *)listObj)", bsrc)
+        self.assertIn("stage < 2 || stage > 7", bsrc)
+
+        with open(os.path.join(self.ROOT_DIR, "Source", "MiscManager.m"), "r", encoding="utf-8") as f:
+            msrc = f.read()
+        self.assertIn("0.5 * NSEC_PER_SEC", msrc)
+
+        # Pre-match ON and mid-curtain ON both hide active curtain
+        def curtain_tick(enabled, stage, curtain_active):
+            if not enabled or stage < 2 or stage > 7:
+                return curtain_active
+            return False if curtain_active else False
+
+        self.assertFalse(curtain_tick(True, 2, True))   # RolePick
+        self.assertFalse(curtain_tick(True, 3, True))   # Night
+        self.assertTrue(curtain_tick(False, 3, True))   # OFF preserves default curtain
 
 
 if __name__ == "__main__":

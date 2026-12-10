@@ -2,13 +2,16 @@
 #import "Il2CppRuntimeBridge.h"
 #import "ToolkitDebugManager.h"
 #import <Network/Network.h>
+#import <stdatomic.h>
 
 static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
+static atomic_bool gAdsControlSuppressionActive = false;
 
 @interface AdsEntitlementService ()
 @property (nonatomic, assign, readwrite) AdsEntitlementState currentState;
 @property (nonatomic, assign, readwrite) AdsEntitlementErrorCode lastErrorCode;
 @property (nonatomic, assign, readwrite) BOOL isChecking;
+@property (nonatomic, assign, readwrite) AdsDiagnosticEventState lastAdEventState;
 @property (nonatomic, copy, readwrite) NSString *verificationDetail;
 @property (nonatomic, copy, readwrite) NSString *testStatusText;
 @property (nonatomic, copy, readwrite) NSString *errorReasonText;
@@ -16,6 +19,39 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
 @end
 
 @implementation AdsEntitlementService
+
++ (BOOL)isAdsControlSuppressionActive {
+    return atomic_load(&gAdsControlSuppressionActive);
+}
+
++ (NSString *)labelForAdEventState:(AdsDiagnosticEventState)state {
+    switch (state) {
+        case AdsDiagEventRequested: return @"AD_REQUESTED";
+        case AdsDiagEventLoadStarted: return @"AD_LOAD_STARTED";
+        case AdsDiagEventLoaded: return @"AD_LOADED";
+        case AdsDiagEventDisplayed: return @"AD_DISPLAYED";
+        case AdsDiagEventDismissed: return @"AD_DISMISSED";
+        case AdsDiagEventFailed: return @"AD_FAILED";
+        case AdsDiagEventSuppressedByTestMode: return @"AD_SUPPRESSED_BY_TEST_MODE";
+        case AdsDiagEventRewardCallbackReceived: return @"REWARD_CALLBACK_RECEIVED";
+        case AdsDiagEventServerRewardConfirmed: return @"SERVER_REWARD_CONFIRMED";
+    }
+}
+
+- (void)recordAdEventState:(AdsDiagnosticEventState)state detail:(nullable NSString *)detail {
+    self.lastAdEventState = state;
+    NSString *label = [[self class] labelForAdEventState:state];
+    [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
+                                            component:@"AdsEntitlementService"
+                                               method:@"recordAdEventState:detail:"
+                                             category:@"ADS"
+                                                 code:label
+                                             severity:(state == AdsDiagEventFailed ? ToolkitDiagnosticSeverityWarning : ToolkitDiagnosticSeverityInfo)
+                                         runtimeState:label
+                                           matchState:nil
+                                               result:(detail ?: label)
+                                         errorDetails:(state == AdsDiagEventFailed ? detail : nil)];
+}
 
 - (instancetype)init {
     self = [super init];
@@ -33,13 +69,16 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
 
 - (void)setAdsControlEnabled:(BOOL)adsControlEnabled {
     _adsControlEnabled = adsControlEnabled;
+    atomic_store(&gAdsControlSuppressionActive, adsControlEnabled);
+    [[Il2CppRuntimeBridge sharedBridge] applyAdsControlTestSuppressionWithEnabled:adsControlEnabled];
     if (!adsControlEnabled) {
         self.checkGeneration++;
         self.isChecking = NO;
         self.testStatusText = @"Test Mode: OFF";
         self.errorReasonText = @"Ads Control is OFF. Test override inactive.";
     } else {
-        self.testStatusText = @"Test Mode: ON (Pending bridge check)";
+        [self recordAdEventState:AdsDiagEventSuppressedByTestMode detail:@"Test-mode interstitial/banner suppression armed"];
+        self.testStatusText = @"Test Mode: ON (Interstitial/Banner Suppressed)";
     }
 }
 
@@ -111,14 +150,13 @@ static const NSTimeInterval kEntitlementVerifyTimeoutSeconds = 5.0;
                        @"Test Mode: Offline",
                        @"Network unreachable; cannot query PlayFab / Ads runtime.");
             } else {
+                [[Il2CppRuntimeBridge sharedBridge] applyAdsControlTestSuppressionWithEnabled:YES];
                 Il2CppLiveAdsSnapshot *adsSnap = [[Il2CppRuntimeBridge sharedBridge] captureLiveAdsDiagnostics];
                 if (adsSnap.il2cppLoaded && adsSnap.dataAdminFound) {
-                    // IsAllowShowInterstitialAds == NO can reflect EndMatchAdSetting gates (level/matches/VIP)
-                    // OR RemoveAds; never misreport policy suppression as verified RemoveAds entitlement.
                     AdsEntitlementState realState = adsSnap.allowShowInterstitialAds ? AdsEntitlementStateInactive : AdsEntitlementStateUnavailable;
                     NSString *detail = adsSnap.allowShowInterstitialAds
                         ? @"Interstitial Policy: Allowed (Official RemoveAds: Inactive)"
-                        : @"Interstitial Policy: Suppressed (RemoveAds Unverified / Gate Active)";
+                        : @"AD_SUPPRESSED_BY_TEST_MODE: Interstitial/Banner Suppressed";
                     NSString *testTxt = nil;
                     if (!adsSnap.adsManagerFound) {
                         testTxt = @"SDK: Not Instantiated";

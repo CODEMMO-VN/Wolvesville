@@ -1,7 +1,17 @@
 #import "Il2CppRuntimeBridge.h"
+#import "AdsEntitlementService.h"
 #import "ToolkitDebugManager.h"
 #import <dlfcn.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
 #import <stdint.h>
+#import <UIKit/UIKit.h>
+
+@interface NSObject (AdMobSuppressionStubs)
+- (nullable id)fullScreenContentDelegate;
+- (void)adDidDismissFullScreenContent:(id)ad;
+- (void)presentFromRootViewController:(nullable UIViewController *)rootViewController;
+@end
 
 @implementation Il2CppLiveAdsSnapshot
 @end
@@ -86,6 +96,8 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 @property (nonatomic, assign) fn_il2cpp_thread_attach p_thread_attach;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *trackedAnonMsgHandles;
 @property (nonatomic, assign) uintptr_t trackedAnonChatControllerPtr;
+@property (nonatomic, assign) BOOL hasSavedEndMatchAdEnable;
+@property (nonatomic, assign) BOOL savedEndMatchAdEnable;
 @end
 
 @implementation Il2CppRuntimeBridge
@@ -379,6 +391,149 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     } else {
         dispatch_sync(dispatch_get_main_queue(), wrapped);
     }
+}
+
+static IMP gOrigGadInterstitialPresentIMP = NULL;
+static IMP gOrigGadBannerDidMoveToWindowIMP = NULL;
+
+static void adscontrol_gadInterstitialPresent(id self, SEL _cmd, UIViewController *vc) {
+    if ([AdsEntitlementService isAdsControlSuppressionActive]) {
+        [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
+                                                component:@"GADInterstitialAd"
+                                                   method:@"presentFromRootViewController:"
+                                                 category:@"ADS"
+                                                     code:@"AD_SUPPRESSED_BY_TEST_MODE"
+                                                 severity:ToolkitDiagnosticSeverityInfo
+                                             runtimeState:@"AD_SUPPRESSED_BY_TEST_MODE"
+                                               matchState:nil
+                                                   result:@"Suppressed interstitial display; dispatching dismiss callback"
+                                             errorDetails:nil];
+        id delegate = nil;
+        if ([self respondsToSelector:@selector(fullScreenContentDelegate)]) {
+            delegate = ((id (*)(id, SEL))objc_msgSend)(self, @selector(fullScreenContentDelegate));
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (delegate && [delegate respondsToSelector:@selector(adDidDismissFullScreenContent:)]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(delegate, @selector(adDidDismissFullScreenContent:), self);
+            }
+            [[Il2CppRuntimeBridge sharedBridge] invokeInterstitialHideCallbackIfSafe];
+        });
+        return;
+    }
+    if (gOrigGadInterstitialPresentIMP) {
+        ((void (*)(id, SEL, UIViewController *))gOrigGadInterstitialPresentIMP)(self, _cmd, vc);
+    }
+}
+
+static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
+    if (gOrigGadBannerDidMoveToWindowIMP) {
+        ((void (*)(id, SEL))gOrigGadBannerDidMoveToWindowIMP)(self, _cmd);
+    }
+    if ([AdsEntitlementService isAdsControlSuppressionActive]) {
+        self.hidden = YES;
+    }
+}
+
+- (void)installAdMobSuppressionHooksIfNeeded {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        Class gadInterCls = NSClassFromString(@"GADInterstitialAd");
+        SEL presentSel = @selector(presentFromRootViewController:);
+        if (gadInterCls) {
+            Method m = class_getInstanceMethod(gadInterCls, presentSel);
+            if (m) {
+                gOrigGadInterstitialPresentIMP = method_setImplementation(m, (IMP)adscontrol_gadInterstitialPresent);
+            }
+        }
+        Class gadBannerCls = NSClassFromString(@"GADBannerView");
+        SEL moveSel = @selector(didMoveToWindow);
+        if (gadBannerCls) {
+            Method m = class_getInstanceMethod(gadBannerCls, moveSel);
+            if (m) {
+                gOrigGadBannerDidMoveToWindowIMP = method_setImplementation(m, (IMP)adscontrol_gadBannerDidMoveToWindow);
+            }
+        }
+    });
+}
+
+- (void)applyAdsControlTestSuppressionWithEnabled:(BOOL)enabled {
+    [self installAdMobSuppressionHooksIfNeeded];
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) return;
+
+        Il2CppClass *dataAdminClass = [strongSelf findClassNamespace:"" name:"DataAdmin"];
+        Il2CppObject *dataAdminObj = dataAdminClass ? [strongSelf findActiveUnityObjectOfClass:dataAdminClass] : NULL;
+        if (dataAdminObj) {
+            Il2CppObject *cssData = [strongSelf readObjectField:"clientSettingSystemData" onObject:dataAdminObj ofClass:dataAdminClass];
+            if (cssData) {
+                Il2CppClass *cssDataClass = strongSelf.p_object_get_class(cssData);
+                Il2CppObject *settingObj = [strongSelf readObjectField:"setting" onObject:cssData ofClass:cssDataClass];
+                if (settingObj) {
+                    Il2CppClass *settingClass = strongSelf.p_object_get_class(settingObj);
+                    Il2CppObject *endMatchObj = [strongSelf readObjectField:"endMatchAdSetting" onObject:settingObj ofClass:settingClass];
+                    if (endMatchObj) {
+                        Il2CppClass *emClass = strongSelf.p_object_get_class(endMatchObj);
+                        FieldInfo *allowField = strongSelf.p_class_get_field_from_name(emClass, "isAllowToShowInterstitialAds");
+                        if (allowField && strongSelf.p_field_set_value) {
+                            if (enabled) {
+                                if (!strongSelf.hasSavedEndMatchAdEnable) {
+                                    strongSelf.savedEndMatchAdEnable = [strongSelf readBoolField:"isAllowToShowInterstitialAds" onObject:endMatchObj ofClass:emClass fallback:YES];
+                                    strongSelf.hasSavedEndMatchAdEnable = YES;
+                                }
+                                uint8_t zero = 0;
+                                strongSelf.p_field_set_value(endMatchObj, allowField, &zero);
+                            } else if (strongSelf.hasSavedEndMatchAdEnable) {
+                                uint8_t orig = strongSelf.savedEndMatchAdEnable ? 1 : 0;
+                                strongSelf.p_field_set_value(endMatchObj, allowField, &orig);
+                                strongSelf.hasSavedEndMatchAdEnable = NO;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (enabled) {
+            Il2CppClass *adsMgrClass = [strongSelf findClassNamespace:"Helios.Ads" name:"AdsManager"];
+            Il2CppObject *adsMgrObj = adsMgrClass ? [strongSelf findActiveUnityObjectOfClass:adsMgrClass] : NULL;
+            if (adsMgrObj && [strongSelf isUnityObjectAlive:adsMgrObj]) {
+                [strongSelf invokeVoidMethod:"HideBannerAds" onObject:adsMgrObj ofClass:adsMgrClass];
+            }
+        }
+    }];
+}
+
+- (void)invokeInterstitialHideCallbackIfSafe {
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) return;
+        Il2CppClass *adsMgrClass = [strongSelf findClassNamespace:"Helios.Ads" name:"AdsManager"];
+        Il2CppObject *adsMgrObj = adsMgrClass ? [strongSelf findActiveUnityObjectOfClass:adsMgrClass] : NULL;
+        if (adsMgrObj && [strongSelf isUnityObjectAlive:adsMgrObj]) {
+            [strongSelf invokeVoidMethod:"InterstitialAdsHideCallback" onObject:adsMgrObj ofClass:adsMgrClass];
+        }
+    }];
+}
+
+- (BOOL)flushLoginPreferencesIfNeeded {
+    [[NSUserDefaults standardUserDefaults] synchronize];
+    __block BOOL flushed = NO;
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) return;
+        Il2CppClass *ppClass = [strongSelf findClassNamespace:"UnityEngine" name:"PlayerPrefs"];
+        if (!ppClass) return;
+        const MethodInfo *saveMethod = strongSelf.p_class_get_method_from_name(ppClass, "Save", 0);
+        if (!saveMethod) return;
+        Il2CppObject *exc = NULL;
+        strongSelf.p_runtime_invoke(saveMethod, NULL, NULL, &exc);
+        flushed = (exc == NULL);
+    }];
+    return flushed;
 }
 
 - (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics {
@@ -954,8 +1109,8 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
         }
 
         int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
-        if (stage != 3) {
-            detail = [NSString stringWithFormat:@"STAGE_GUARD: Waiting for Night phase (stage=%d)", stage];
+        if (stage < 2 || stage > 7) {
+            detail = [NSString stringWithFormat:@"STAGE_GUARD: Waiting for match stage (stage=%d)", stage];
             return;
         }
 
@@ -965,18 +1120,15 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
             return;
         }
 
-        Il2CppClass *listClass = strongSelf.p_object_get_class(listObj);
-        Il2CppObject *itemsObj = [strongSelf readObjectField:"_items" onObject:listObj ofClass:listClass];
-        int32_t count = [strongSelf readInt32Field:"_size" onObject:listObj ofClass:listClass fallback:0];
-        if (!itemsObj || count <= 0 || count > 32) {
+        // InGameDataAdmin.lsPlayerController is a C# array (PlayerController[])
+        uint32_t arrLen = strongSelf.p_array_length((Il2CppArray *)listObj);
+        if (arrLen == 0) {
             detail = @"ROSTER_EMPTY: No active player cards";
             return;
         }
-
-        uint32_t arrLen = strongSelf.p_array_length((Il2CppArray *)itemsObj);
         uint32_t headerSize = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32;
-        Il2CppObject **slots = (Il2CppObject **)((uint8_t *)itemsObj + headerSize);
-        int32_t limit = (count < (int32_t)arrLen) ? count : (int32_t)arrLen;
+        Il2CppObject **slots = (Il2CppObject **)((uintptr_t)listObj + headerSize);
+        int32_t limit = (int32_t)MIN(arrLen, 32U);
 
         for (int32_t i = 0; i < limit; i++) {
             Il2CppObject *pcObj = slots[i];

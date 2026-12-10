@@ -53,6 +53,9 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 + (instancetype)sharedBridge;
 + (NSString *)labelForBridgeState:(Il2CppBridgeState)state;
 - (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics;
+- (void)applyAdsControlTestSuppressionWithEnabled:(BOOL)enabled;
+- (void)invokeInterstitialHideCallbackIfSafe;
+- (BOOL)flushLoginPreferencesIfNeeded;
 - (NSArray<ThrowItemCatalogEntry *> *)fetchAvailableThrowItems;
 - (Il2CppThrowItemDiagnosticSnapshot *)inspectOrExecuteThrowItemWithEnabled:(BOOL)enabled
                                                             targetSeatIndex:(NSInteger)targetSeatIdx
