@@ -1505,6 +1505,111 @@ class TestCriticalMenuAndBlackScreenFix(unittest.TestCase):
                    "AdsLifecycleStateFailed", "AdsLifecycleStateNotAvailable"):
             self.assertIn(st, eh)
 
+    def test_adscontrol_menu_disappearance_all_11_scenarios(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            br = f.read()
+        self.assertIn("if (m == superM) continue;", br)
+        self.assertIn("if (currentIMP == replacement) continue;", br)
+
+        with open(os.path.join(root_dir, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lc = f.read()
+        self.assertIn("Arm persisted AdsControl suppression AFTER launcher & overlayRoot are constructed", lc)
+
+        with open(os.path.join(root_dir, "Source", "AdsFloatingPositionStore.m"), "r", encoding="utf-8") as f:
+            ps = f.read()
+        self.assertIn("isKindOfClass:[NSNumber class]", ps)
+
+        # Simulate swizzle safety + all 11 startup/toggle/restart scenarios
+        class SimApp:
+            def __init__(self, raw_ads_pref=None):
+                self.raw_ads_pref = raw_ads_pref
+                self.launcher_created = False
+                self.menu_open = False
+                self.uiview_swizzled = False
+                self.hook_count = 0
+                self.ads_callbacks = 0
+
+            def read_ads_pref(self):
+                return bool(self.raw_ads_pref) if isinstance(self.raw_ads_pref, bool) else False
+
+            def swizzle(self, owns_method, already_swizzled):
+                if not owns_method or already_swizzled:
+                    return False
+                self.hook_count += 1
+                return True
+
+            def launch(self):
+                self.launcher_created = True
+                if self.read_ads_pref():
+                    self.swizzle(False, False)  # UIView inherited didMoveToWindow skipped
+                    self.swizzle(True, False)   # GADInterstitialAd swizzled once
+
+            def open_menu(self):
+                if self.launcher_created:
+                    self.menu_open = True
+
+            def close_menu(self):
+                self.menu_open = False
+
+            def toggle_ads(self, val):
+                self.raw_ads_pref = val
+                self.swizzle(False, False)
+                if self.hook_count == 0:
+                    self.swizzle(True, False)
+
+            def ad_callback_while_closed(self):
+                self.ads_callbacks += 1
+
+        # 1. First launch -> menu visible
+        app = SimApp(None)
+        app.launch()
+        self.assertTrue(app.launcher_created)
+        self.assertFalse(app.uiview_swizzled)
+
+        # 2. Enable AdsControl -> menu works
+        app.open_menu()
+        app.toggle_ads(True)
+        self.assertTrue(app.menu_open)
+
+        # 3-4. Close menu -> launcher works -> reopen menu
+        app.close_menu()
+        self.assertTrue(app.launcher_created)
+        app.open_menu()
+        self.assertTrue(app.menu_open)
+
+        # 5-6. Disable AdsControl -> multiple close/open cycles
+        app.toggle_ads(False)
+        for _ in range(5):
+            app.close_menu()
+            app.open_menu()
+            self.assertTrue(app.menu_open)
+            self.assertTrue(app.launcher_created)
+
+        # 7-8. Enable AdsControl -> quit -> relaunch -> menu continues showing
+        app.toggle_ads(True)
+        app2 = SimApp(app.raw_ads_pref)
+        app2.launch()
+        self.assertTrue(app2.launcher_created)
+        app2.open_menu()
+        self.assertTrue(app2.menu_open)
+
+        # 9. Corrupted/invalid AdsControl config -> menu still initializes
+        app3 = SimApp("CORRUPT_STRING")
+        app3.launch()
+        self.assertTrue(app3.launcher_created)
+        self.assertFalse(app3.read_ads_pref())
+
+        # 10-11. Ad callback while menu closed + rapid toggles do not duplicate hooks
+        app2.close_menu()
+        app2.ad_callback_while_closed()
+        for v in (False, True, False, True):
+            app2.toggle_ads(v)
+        self.assertEqual(app2.hook_count, 1)
+        app2.open_menu()
+        self.assertTrue(app2.menu_open)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -462,9 +462,14 @@ static void swizzleEntries(AdSwizzleEntry *entries, size_t count, SEL sel, IMP r
         Class cls = objc_getClass(entries[i].className);
         if (!cls) continue;
         Method m = class_getInstanceMethod(cls, sel);
-        if (m) {
-            entries[i].origIMP = method_setImplementation(m, replacement);
-        }
+        if (!m) continue;
+        Class superCls = class_getSuperclass(cls);
+        Method superM = superCls ? class_getInstanceMethod(superCls, sel) : NULL;
+        // Never overwrite an inherited superclass method (e.g., UIView -didMoveToWindow) or double-swizzle
+        if (m == superM) continue;
+        IMP currentIMP = method_getImplementation(m);
+        if (currentIMP == replacement) continue;
+        entries[i].origIMP = method_setImplementation(m, replacement);
     }
 }
 

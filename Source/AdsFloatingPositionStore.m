@@ -98,7 +98,11 @@ static NSString *const kAdsControlEnabledKey = @"com.heallios.adscontrol.adsCont
 }
 
 - (BOOL)adsControlEnabled {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kAdsControlEnabledKey];
+    id raw = [[NSUserDefaults standardUserDefaults] objectForKey:kAdsControlEnabledKey];
+    if (!raw || ![raw isKindOfClass:[NSNumber class]]) {
+        return NO;
+    }
+    return [(NSNumber *)raw boolValue];
 }
 
 - (void)setAdsControlEnabled:(BOOL)adsControlEnabled {

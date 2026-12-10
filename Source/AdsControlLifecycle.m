@@ -247,9 +247,19 @@
         self.overlayWindow.rootViewController = rootVC;
         self.overlayWindow.hidden = NO;
         [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"WINDOW_STATE_CHANGED: created dedicated passthrough overlayWindow"];
-    } else if (self.overlayWindow.hidden) {
-        self.overlayWindow.hidden = NO;
-        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"WINDOW_STATE_CHANGED: restored overlayWindow.hidden=NO"];
+    } else {
+        if (@available(iOS 13.0, *)) {
+            if (keyWindow.windowScene && self.overlayWindow.windowScene != keyWindow.windowScene) {
+                self.overlayWindow.windowScene = keyWindow.windowScene;
+            }
+        }
+        if (!CGRectEqualToRect(self.overlayWindow.frame, keyWindow.bounds) && !CGRectIsEmpty(keyWindow.bounds)) {
+            self.overlayWindow.frame = keyWindow.bounds;
+        }
+        if (self.overlayWindow.hidden) {
+            self.overlayWindow.hidden = NO;
+            [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"WINDOW_STATE_CHANGED: restored overlayWindow.hidden=NO"];
+        }
     }
 
     UIView *hostView = self.overlayWindow.rootViewController.view;
@@ -257,10 +267,6 @@
         self.positionStore = [[AdsFloatingPositionStore alloc] init];
         self.settings = [[AdsControlSettings alloc] init];
         self.entitlementService = [[AdsEntitlementService alloc] init];
-        self.entitlementService.adsControlEnabled = self.settings.adsControlEnabled;
-        if (self.settings.adsControlEnabled) {
-            [[Il2CppRuntimeBridge sharedBridge] applyAdsControlTestSuppressionWithEnabled:YES];
-        }
         self.statusPresenter = [[AdsStatusPresenter alloc] init];
         self.miscManager = [[MiscManager alloc] init];
         self.outToHomeManager = [[F002OutToHomeManager alloc] init];
@@ -287,6 +293,15 @@
         self.dragHandler.onTapped = ^{
             [weakSelf togglePanel];
         };
+
+        // Arm persisted AdsControl suppression AFTER launcher & overlayRoot are constructed
+        if (self.settings.adsControlEnabled) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (weakSelf.settings.adsControlEnabled) {
+                    weakSelf.entitlementService.adsControlEnabled = YES;
+                }
+            });
+        }
     }
 
     if (self.overlayRoot.superview != hostView) {
