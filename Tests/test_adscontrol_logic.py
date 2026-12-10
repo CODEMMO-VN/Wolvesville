@@ -635,7 +635,8 @@ class TestRemainingModuleWiringAndGuards(unittest.TestCase):
 
         with open(panel_m, "r", encoding="utf-8") as f:
             psrc = f.read()
-        self.assertIn("Official RemoveAds:", psrc)
+        self.assertIn("AdsControl", psrc)
+        self.assertIn("Control ad display", psrc)
         self.assertNotIn('"Actual Status: %@"', psrc)
 
         with open(bridge_m, "r", encoding="utf-8") as f:

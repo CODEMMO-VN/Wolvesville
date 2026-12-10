@@ -9,6 +9,8 @@
 #import "F002OutToHomeSectionView.h"
 #import "AnonymousIdentityManager.h"
 #import "AnonymousIdentitySectionView.h"
+#import "SpamChatManager.h"
+#import "SpamChatSectionView.h"
 #import "AdsLogoData.h"
 
 @interface AdsControlPanel () <UIGestureRecognizerDelegate>
@@ -20,7 +22,7 @@
 @property (nonatomic, strong) UIScrollView *bodyScrollView;
 @property (nonatomic, strong) UIView *dashboardPage;
 @property (nonatomic, strong) UIView *settingsPage;
-@property (nonatomic, strong) UIView *adsPage;
+@property (nonatomic, strong) UIView *chatPage;
 @property (nonatomic, strong) UIView *logsPage;
 @property (nonatomic, strong) UIView *testPage;
 
@@ -44,18 +46,15 @@
 @property (nonatomic, strong) UILabel *opacityValueLabel;
 @property (nonatomic, strong) UISegmentedControl *themeControl;
 
-// Ads
+// Compact AdsControl toggle (placed in TEST tab)
 @property (nonatomic, strong) UISwitch *adsControlSwitch;
-@property (nonatomic, strong) UILabel *entitlementLabel;
-@property (nonatomic, strong) UILabel *adsTestStatusLabel;
-@property (nonatomic, strong) UILabel *detailLabel;
-@property (nonatomic, strong) UIButton *refreshButton;
 
 // Logs
 @property (nonatomic, strong) UITextView *logsTextView;
 @property (nonatomic, strong) UILabel *clipboardFeedbackLabel;
 
-// Modular TEST tab subviews (no business logic in AdsControlPanel)
+// Modular tab subviews (no business logic in AdsControlPanel)
+@property (nonatomic, strong) SpamChatSectionView *spamChatView;
 @property (nonatomic, strong) MiscSectionView *miscView;
 @property (nonatomic, strong) F002OutToHomeSectionView *outToHomeView;
 @property (nonatomic, strong) AnonymousIdentitySectionView *anonymousIdentityView;
@@ -69,7 +68,8 @@
                                 opacity:(CGFloat)opacity
                             miscManager:(MiscManager *)miscManager
                        outToHomeManager:(F002OutToHomeManager *)outToHomeManager
-               anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
+               anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager
+                        spamChatManager:(SpamChatManager *)spamChatManager {
     CGFloat width = MIN(308.0, MAX(240.0, CGRectGetWidth(bounds) - 24.0));
     CGFloat height = MIN(356.0, MAX(220.0, CGRectGetHeight(bounds) - 24.0));
     self = [super initWithFrame:CGRectMake(0, 0, width, height)];
@@ -92,7 +92,8 @@
                             height:height
                        miscManager:miscManager
                   outToHomeManager:outToHomeManager
-          anonymousIdentityManager:anonymousIdentityManager];
+          anonymousIdentityManager:anonymousIdentityManager
+                   spamChatManager:spamChatManager];
         [self applyTheme];
     }
     return self;
@@ -102,7 +103,8 @@
                       height:(CGFloat)height
                  miscManager:(MiscManager *)miscManager
             outToHomeManager:(F002OutToHomeManager *)outToHomeManager
-    anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
+    anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager
+             spamChatManager:(SpamChatManager *)spamChatManager {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 42.0)];
     UIPanGestureRecognizer *drag = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleHeaderPan:)];
     drag.delegate = self;
@@ -131,7 +133,7 @@
     [_closeButton addTarget:self action:@selector(handleClose) forControlEvents:UIControlEventTouchUpInside];
     [header addSubview:_closeButton];
 
-    _tabControl = [[UISegmentedControl alloc] initWithItems:@[@"Dash", @"Set", @"Ads", @"Logs", @"TEST"]];
+    _tabControl = [[UISegmentedControl alloc] initWithItems:@[@"Dash", @"Set", @"CHAT", @"Logs", @"TEST"]];
     _tabControl.frame = CGRectMake(12.0, 44.0, width - 24.0, 28.0);
     _tabControl.selectedSegmentIndex = 0;
     [_tabControl addTarget:self action:@selector(handleTabChanged:) forControlEvents:UIControlEventValueChanged];
@@ -146,7 +148,7 @@
 
     [self buildDashboardPageWithWidth:width cardW:cardW pad:pad];
     [self buildSettingsPageWithWidth:width cardW:cardW pad:pad];
-    [self buildAdsPageWithWidth:width cardW:cardW pad:pad];
+    [self buildChatPageWithWidth:width cardW:cardW pad:pad spamChatManager:spamChatManager];
     [self buildLogsPageWithWidth:width cardW:cardW pad:pad];
     [self buildTestPageWithWidth:width
                            cardW:cardW
@@ -236,43 +238,15 @@
     [_bodyScrollView addSubview:_settingsPage];
 }
 
-- (void)buildAdsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
-    _adsPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 250.0)];
-    UIView *card = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 232.0)];
-    [_adsPage addSubview:card];
-
-    UILabel *swLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 12.0, cardW - 80.0, 22.0)];
-    swLbl.text = @"Ads Control";
-    swLbl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    [self.primaryLabels addObject:swLbl];
-    [card addSubview:swLbl];
-
-    _adsControlSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
-    _adsControlSwitch.transform = CGAffineTransformMakeScale(0.78, 0.78);
-    _adsControlSwitch.center = CGPointMake(cardW - 34.0, 23.0);
-    [_adsControlSwitch addTarget:self action:@selector(handleAdsControlSwitchChanged:) forControlEvents:UIControlEventValueChanged];
-    [card addSubview:_adsControlSwitch];
-
-    _entitlementLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 44.0, cardW - 24.0, 20.0)];
-    _entitlementLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
-    [self.primaryLabels addObject:_entitlementLabel];
-    [card addSubview:_entitlementLabel];
-
-    _adsTestStatusLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 68.0, cardW - 24.0, 20.0)];
-    _adsTestStatusLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
-    [self.secondaryLabels addObject:_adsTestStatusLabel];
-    [card addSubview:_adsTestStatusLabel];
-
-    _detailLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 94.0, cardW - 24.0, 72.0)];
-    _detailLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular];
-    _detailLabel.numberOfLines = 4;
-    [self.secondaryLabels addObject:_detailLabel];
-    [card addSubview:_detailLabel];
-
-    _refreshButton = [self makeActionButton:@"Refresh Status" frame:CGRectMake(12.0, 182.0, cardW - 24.0, 34.0)];
-    [_refreshButton addTarget:self action:@selector(handleRefresh) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:_refreshButton];
-    [_bodyScrollView addSubview:_adsPage];
+- (void)buildChatPageWithWidth:(CGFloat)width
+                         cardW:(CGFloat)cardW
+                           pad:(CGFloat)pad
+               spamChatManager:(SpamChatManager *)spamChatManager {
+    _chatPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 256.0)];
+    _spamChatView = [[SpamChatSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 244.0)
+                                                       manager:spamChatManager];
+    [_chatPage addSubview:_spamChatView];
+    [_bodyScrollView addSubview:_chatPage];
 }
 
 - (void)buildLogsPageWithWidth:(CGFloat)width cardW:(CGFloat)cardW pad:(CGFloat)pad {
@@ -310,17 +284,39 @@
                    miscManager:(MiscManager *)miscManager
               outToHomeManager:(F002OutToHomeManager *)outToHomeManager
       anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager {
-    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 524.0)];
+    _testPage = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 578.0)];
 
-    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 4.0, cardW, 304.0)
+    // Compact AdsControl row (moved from Ads tab)
+    UIView *adsRowCard = [self makeCardWithFrame:CGRectMake(pad, 4.0, cardW, 48.0)];
+    [_testPage addSubview:adsRowCard];
+
+    UILabel *adsTitleLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 7.0, cardW - 80.0, 16.0)];
+    adsTitleLbl.text = @"AdsControl";
+    adsTitleLbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightBold];
+    [self.primaryLabels addObject:adsTitleLbl];
+    [adsRowCard addSubview:adsTitleLbl];
+
+    UILabel *adsDescLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 25.0, cardW - 80.0, 14.0)];
+    adsDescLbl.text = @"Control ad display";
+    adsDescLbl.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightRegular];
+    [self.secondaryLabels addObject:adsDescLbl];
+    [adsRowCard addSubview:adsDescLbl];
+
+    _adsControlSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+    _adsControlSwitch.transform = CGAffineTransformMakeScale(0.76, 0.76);
+    _adsControlSwitch.center = CGPointMake(cardW - 34.0, 24.0);
+    [_adsControlSwitch addTarget:self action:@selector(handleAdsControlSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+    [adsRowCard addSubview:_adsControlSwitch];
+
+    _miscView = [[MiscSectionView alloc] initWithFrame:CGRectMake(pad, 58.0, cardW, 304.0)
                                                manager:miscManager];
     [_testPage addSubview:_miscView];
 
-    _outToHomeView = [[F002OutToHomeSectionView alloc] initWithFrame:CGRectMake(pad, 314.0, cardW, 112.0)
+    _outToHomeView = [[F002OutToHomeSectionView alloc] initWithFrame:CGRectMake(pad, 368.0, cardW, 112.0)
                                                               manager:outToHomeManager];
     [_testPage addSubview:_outToHomeView];
 
-    _anonymousIdentityView = [[AnonymousIdentitySectionView alloc] initWithFrame:CGRectMake(pad, 432.0, cardW, 80.0)
+    _anonymousIdentityView = [[AnonymousIdentitySectionView alloc] initWithFrame:CGRectMake(pad, 486.0, cardW, 80.0)
                                                                          manager:anonymousIdentityManager];
     [_testPage addSubview:_anonymousIdentityView];
 
@@ -368,6 +364,7 @@
     self.logsTextView.textColor = [AdsOverlayTheme textPrimaryColor];
     self.logsTextView.layer.borderColor = [AdsOverlayTheme borderColor].CGColor;
 
+    [self.spamChatView applyTheme];
     [self.miscView applyTheme];
     [self.outToHomeView applyTheme];
     [self.anonymousIdentityView applyTheme];
@@ -390,14 +387,17 @@
 - (void)showTabIndex:(NSInteger)idx {
     self.dashboardPage.hidden = (idx != 0);
     self.settingsPage.hidden = (idx != 1);
-    self.adsPage.hidden = (idx != 2);
+    self.chatPage.hidden = (idx != 2);
     self.logsPage.hidden = (idx != 3);
     self.testPage.hidden = (idx != 4);
     CGFloat contentH = 244.0;
     if (idx == 1) contentH = 276.0;
-    else if (idx == 2) contentH = 250.0;
+    else if (idx == 2) {
+        contentH = 256.0;
+        [self.spamChatView render];
+    }
     else if (idx == 4) {
-        contentH = 524.0;
+        contentH = 578.0;
         [self.miscView render];
         [self.outToHomeView render];
         [self.anonymousIdentityView render];
@@ -472,15 +472,9 @@
     }
 
     self.adsControlSwitch.on = settings.adsControlEnabled;
-    NSString *stateStr = [presenter labelForEntitlementState:entitlement.currentState];
-    self.entitlementLabel.text = [NSString stringWithFormat:@"Official RemoveAds: %@ (Module: %@)",
-                                  stateStr, settings.adsControlEnabled ? @"ON" : @"OFF"];
-    self.adsTestStatusLabel.text = entitlement.testStatusText;
-    self.detailLabel.text = [NSString stringWithFormat:@"%@\n%@", entitlement.verificationDetail, entitlement.errorReasonText];
-    self.refreshButton.enabled = !entitlement.isChecking;
-    self.refreshButton.alpha = entitlement.isChecking ? 0.55 : 1.0;
 
     self.logsTextView.text = [logger formattedLogs];
+    [self.spamChatView render];
     [self.miscView render];
     [self.outToHomeView render];
     [self.anonymousIdentityView render];

@@ -249,6 +249,27 @@ class TestSpamChatFeasibility(unittest.TestCase):
         self.assertNotEqual(rec.stage, DeliveryStage.DISPLAYED_IN_UI)
         self.assertEqual(self.ctrl.status, SpamChatStatus.COMPLETED)
 
+    def test_10_source_wiring_ads_to_test_and_chat_tab(self) -> None:
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        panel_m = (root / "Source" / "AdsControlPanel.m").read_text(encoding="utf-8")
+        self.assertIn('@"CHAT"', panel_m)
+        self.assertNotIn('@"Ads"', panel_m)
+        self.assertIn("buildChatPageWithWidth:", panel_m)
+        self.assertNotIn("buildAdsPageWithWidth:", panel_m)
+        self.assertIn("SpamChatSectionView", panel_m)
+        self.assertIn('adsTitleLbl.text = @"AdsControl"', panel_m)
+        self.assertIn('adsDescLbl.text = @"Control ad display"', panel_m)
+
+        lifecycle_m = (root / "Source" / "AdsControlLifecycle.m").read_text(encoding="utf-8")
+        self.assertIn("SpamChatManager", lifecycle_m)
+        self.assertIn("handleEnvironmentInterruptedWithReason:", lifecycle_m)
+
+        mk = (root / "Makefile").read_text(encoding="utf-8")
+        for src in ("SpamChatModels.m", "SpamChatManager.m", "SpamChatSectionView.m"):
+            self.assertIn(src, mk)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

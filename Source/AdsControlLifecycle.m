@@ -9,6 +9,7 @@
 #import "MiscManager.h"
 #import "F002OutToHomeManager.h"
 #import "AnonymousIdentityManager.h"
+#import "SpamChatManager.h"
 #import "ToolkitDebugManager.h"
 #import "Il2CppRuntimeBridge.h"
 
@@ -59,6 +60,7 @@
 @property (nonatomic, strong) MiscManager *miscManager;
 @property (nonatomic, strong) F002OutToHomeManager *outToHomeManager;
 @property (nonatomic, strong) AnonymousIdentityManager *anonymousIdentityManager;
+@property (nonatomic, strong) SpamChatManager *spamChatManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
 @property (nonatomic, assign) BOOL isMenuOpen;
 @property (nonatomic, assign) BOOL hasOpenedMenuOnce;
@@ -127,6 +129,7 @@
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [self.miscManager stopActiveTestsForReason:@"Lifecycle Dealloc"];
     [self.anonymousIdentityManager stopWatcherForReason:@"Lifecycle Dealloc"];
+    [self.spamChatManager handleEnvironmentInterruptedWithReason:@"Lifecycle Dealloc"];
     [[ToolkitDebugManager sharedManager] updateLifecycleState:@"Dealloc"];
     [[ToolkitDebugManager sharedManager].logger flushToDiskAsync];
 }
@@ -192,6 +195,7 @@
         [self.outToHomeManager cancelActiveFlowForReason:@"App Backgrounded"];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
         [self.anonymousIdentityManager stopWatcherForReason:@"App Backgrounded"];
+        [self.spamChatManager handleEnvironmentInterruptedWithReason:@"App Backgrounded"];
         [[ToolkitDebugManager sharedManager] handleAppDidEnterBackground];
     });
 }
@@ -199,6 +203,7 @@
 - (void)handleAppWillTerminate {
     // Unity may have already torn down IL2CPP on termination; never invoke IL2CPP here (CRASH-001).
     [Il2CppRuntimeBridge markApplicationTerminating];
+    [self.spamChatManager handleEnvironmentInterruptedWithReason:@"App Terminating"];
     [[NSUserDefaults standardUserDefaults] synchronize];
     [[ToolkitDebugManager sharedManager].logger flushToDiskAsync];
 }
@@ -271,6 +276,7 @@
         self.miscManager = [[MiscManager alloc] init];
         self.outToHomeManager = [[F002OutToHomeManager alloc] init];
         self.anonymousIdentityManager = [[AnonymousIdentityManager alloc] init];
+        self.spamChatManager = [[SpamChatManager alloc] init];
 
         self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:hostView.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -344,7 +350,8 @@
                                                                       opacity:self.settings.menuOpacity
                                                                   miscManager:self.miscManager
                                                              outToHomeManager:self.outToHomeManager
-                                                     anonymousIdentityManager:self.anonymousIdentityManager];
+                                                     anonymousIdentityManager:self.anonymousIdentityManager
+                                                              spamChatManager:self.spamChatManager];
     self.activePanel = panel;
     self.isMenuOpen = YES;
     self.hasOpenedMenuOnce = YES;

@@ -1793,4 +1793,205 @@ static void hideAdBannerViewsRecursively(UIView *view) {
     }];
 }
 
+#pragma mark - SpamChat Runtime Bridge (5.41.1874)
+
+- (SpamChatRuntimeSnapshot *)captureSpamChatSnapshotForMessage:(nullable NSString *)message {
+    SpamChatRuntimeSnapshot *snap = [[SpamChatRuntimeSnapshot alloc] init];
+    if ([Il2CppRuntimeBridge isApplicationTerminating]) {
+        snap.reason = @"Application terminating";
+        return snap;
+    }
+
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) {
+            snap.reason = @"IL2CPP runtime not ready";
+            return;
+        }
+        snap.il2cppLoaded = YES;
+
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppClass *chatCtrlClass = [strongSelf findClassNamespace:"" name:"InGameChatLogController"];
+        Il2CppClass *miscCtrlClass = [strongSelf findClassNamespace:"" name:"GameMiscController"];
+        Il2CppClass *pcClass = [strongSelf findClassNamespace:"" name:"PlayerController"];
+        Il2CppClass *pdClass = [strongSelf findClassNamespace:"" name:"PlayerData"];
+        Il2CppClass *viewDataClass = [strongSelf findClassNamespace:"" name:"MessageLogViewData"];
+        Il2CppClass *msgInGameClass = [strongSelf findClassNamespace:"" name:"MessageLogInGame"];
+        if (!inGameClass || !chatCtrlClass || !miscCtrlClass || !pcClass || !pdClass || !viewDataClass || !msgInGameClass) {
+            snap.reason = @"Required chat IL2CPP classes missing";
+            return;
+        }
+
+        Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        if (!inGameObj || ![strongSelf isUnityObjectAlive:inGameObj] ||
+            [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            snap.reason = @"Not in active match (Lobby)";
+            return;
+        }
+
+        int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        snap.gameStage = stage;
+        if (stage < 3 || stage > 7) {
+            snap.reason = [NSString stringWithFormat:@"Match stage (%d) cannot send chat", stage];
+            return;
+        }
+        snap.inMatch = YES;
+
+        // InGameDataAdmin.RealtimeConnectionState: 2 = ConnectIntentCompleted, 4 = Reconnected
+        int32_t connState = [strongSelf readInt32Field:"_realtimeConnectionState" onObject:inGameObj ofClass:inGameClass fallback:0];
+        snap.realtimeConnected = (connState == 2 || connState == 4);
+        if (!snap.realtimeConnected) {
+            snap.reason = [NSString stringWithFormat:@"Realtime disconnected (state=%d)", connState];
+            return;
+        }
+
+        Il2CppObject *chatCtrl = [strongSelf findActiveUnityObjectOfClass:chatCtrlClass];
+        Il2CppObject *miscCtrl = [strongSelf findActiveUnityObjectOfClass:miscCtrlClass];
+        if (!chatCtrl || ![strongSelf isUnityObjectAlive:chatCtrl] ||
+            !miscCtrl || ![strongSelf isUnityObjectAlive:miscCtrl]) {
+            snap.reason = @"Chat controller inactive";
+            return;
+        }
+        snap.controllerAlive = YES;
+        snap.controllerPointer = (uintptr_t)chatCtrl;
+
+        Il2CppObject *minePc = [strongSelf readObjectField:"playerControllerMine" onObject:inGameObj ofClass:inGameClass];
+        Il2CppObject *minePd = (minePc && [strongSelf isUnityObjectAlive:minePc])
+            ? [strongSelf readObjectField:"playerData" onObject:minePc ofClass:pcClass]
+            : NULL;
+        int32_t localSeat = minePd ? [strongSelf readInt32Field:"seatIdx" onObject:minePd ofClass:pdClass fallback:-1] : -1;
+        snap.localSeatIndex = localSeat;
+        if (localSeat < 0) {
+            snap.reason = @"Local seat unavailable";
+            return;
+        }
+
+        NSString *needle = [message stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+        NSUInteger matchCount = 0;
+        Il2CppObject *listViewDataObj = [strongSelf readObjectField:"_lsMessageViewData" onObject:chatCtrl ofClass:chatCtrlClass];
+        if (listViewDataObj && needle.length > 0 && strongSelf.p_array_length && strongSelf.p_object_get_class) {
+            uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32;
+            Il2CppClass *listViewDataClass = strongSelf.p_object_get_class(listViewDataObj);
+            Il2CppObject *viewItemsObj = [strongSelf readObjectField:"_items" onObject:listViewDataObj ofClass:listViewDataClass];
+            int32_t viewSize = [strongSelf readInt32Field:"_size" onObject:listViewDataObj ofClass:listViewDataClass fallback:0];
+            if (viewItemsObj && viewSize > 0) {
+                uint32_t rowCap = strongSelf.p_array_length((Il2CppArray *)viewItemsObj);
+                uint32_t rowCount = MIN((uint32_t)viewSize, rowCap);
+                Il2CppObject **rowElems = (Il2CppObject **)((uintptr_t)viewItemsObj + hdr);
+                for (uint32_t i = 0; i < rowCount; i++) {
+                    Il2CppObject *rowObj = rowElems[i];
+                    if (!rowObj) continue;
+                    Il2CppObject *innerList = [strongSelf readObjectField:"_lsMessage" onObject:rowObj ofClass:viewDataClass];
+                    if (!innerList) continue;
+                    Il2CppClass *innerClass = strongSelf.p_object_get_class(innerList);
+                    Il2CppObject *innerItems = [strongSelf readObjectField:"_items" onObject:innerList ofClass:innerClass];
+                    int32_t innerSize = [strongSelf readInt32Field:"_size" onObject:innerList ofClass:innerClass fallback:0];
+                    if (!innerItems || innerSize <= 0) continue;
+                    uint32_t mCap = strongSelf.p_array_length((Il2CppArray *)innerItems);
+                    uint32_t mCount = MIN((uint32_t)innerSize, mCap);
+                    Il2CppObject **msgElems = (Il2CppObject **)((uintptr_t)innerItems + hdr);
+                    for (uint32_t j = 0; j < mCount; j++) {
+                        Il2CppObject *msgObj = msgElems[j];
+                        if (!msgObj) continue;
+                        int32_t mSeat = [strongSelf readInt32Field:"seatIdx" onObject:msgObj ofClass:msgInGameClass fallback:-1];
+                        if (mSeat != localSeat) continue;
+                        NSString *mText = [strongSelf readStringField:"message" onObject:msgObj ofClass:msgInGameClass];
+                        if (mText && [mText isEqualToString:needle]) {
+                            matchCount++;
+                        }
+                    }
+                }
+            }
+        }
+        snap.matchingMessageCount = matchCount;
+        snap.reason = @"Ready";
+    }];
+    return snap;
+}
+
+- (BOOL)dispatchSpamChatMessage:(NSString *)message
+          expectedControllerPtr:(uintptr_t)expectedCtrlPtr
+                      reasonOut:(NSString * _Nullable * _Nullable)reasonOut {
+    NSString *trimmed = [message stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    if (trimmed.length == 0) {
+        if (reasonOut) *reasonOut = @"Message content is empty";
+        return NO;
+    }
+    if ([Il2CppRuntimeBridge isApplicationTerminating]) {
+        if (reasonOut) *reasonOut = @"Application terminating";
+        return NO;
+    }
+
+    __block BOOL ok = NO;
+    __block NSString *errReason = nil;
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved] || !strongSelf.p_string_new) {
+            errReason = @"IL2CPP runtime not ready";
+            return;
+        }
+
+        Il2CppClass *inGameClass = [strongSelf findClassNamespace:"" name:"InGameDataAdmin"];
+        Il2CppClass *chatCtrlClass = [strongSelf findClassNamespace:"" name:"InGameChatLogController"];
+        Il2CppClass *miscCtrlClass = [strongSelf findClassNamespace:"" name:"GameMiscController"];
+        if (!inGameClass || !chatCtrlClass || !miscCtrlClass) {
+            errReason = @"Required chat IL2CPP classes missing";
+            return;
+        }
+
+        Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
+        if (!inGameObj || ![strongSelf isUnityObjectAlive:inGameObj] ||
+            [strongSelf readBoolField:"isQuitting" onObject:inGameObj ofClass:inGameClass fallback:NO]) {
+            errReason = @"Not in active match";
+            return;
+        }
+
+        int32_t stage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
+        int32_t connState = [strongSelf readInt32Field:"_realtimeConnectionState" onObject:inGameObj ofClass:inGameClass fallback:0];
+        if (stage < 3 || stage > 7 || (connState != 2 && connState != 4)) {
+            errReason = @"Match stage or connection invalid";
+            return;
+        }
+
+        Il2CppObject *chatCtrl = [strongSelf findActiveUnityObjectOfClass:chatCtrlClass];
+        Il2CppObject *miscCtrl = [strongSelf findActiveUnityObjectOfClass:miscCtrlClass];
+        if (!chatCtrl || ![strongSelf isUnityObjectAlive:chatCtrl] ||
+            (expectedCtrlPtr != 0 && (uintptr_t)chatCtrl != expectedCtrlPtr) ||
+            !miscCtrl || ![strongSelf isUnityObjectAlive:miscCtrl]) {
+            errReason = @"Chat controller destroyed or replaced";
+            return;
+        }
+
+        const MethodInfo *sendClickedMethod = strongSelf.p_class_get_method_from_name(miscCtrlClass, "OnSendChatMessageClicked", 1);
+        if (!sendClickedMethod ||
+            (strongSelf.p_method_is_generic && strongSelf.p_method_is_generic(sendClickedMethod)) ||
+            (strongSelf.p_method_get_param_count && strongSelf.p_method_get_param_count(sendClickedMethod) != 1)) {
+            errReason = @"OnSendChatMessageClicked signature mismatch";
+            return;
+        }
+
+        Il2CppString *il2Msg = strongSelf.p_string_new([trimmed UTF8String]);
+        if (!il2Msg) {
+            errReason = @"Failed to allocate IL2CPP string";
+            return;
+        }
+
+        void *params[1] = { il2Msg };
+        Il2CppObject *exc = NULL;
+        strongSelf.p_runtime_invoke(sendClickedMethod, miscCtrl, params, &exc);
+        if (exc != NULL) {
+            errReason = @"IL2CPP exception during OnSendChatMessageClicked";
+            return;
+        }
+        ok = YES;
+    }];
+
+    if (!ok && reasonOut) {
+        *reasonOut = errReason ?: @"Chat dispatch failed";
+    }
+    return ok;
+}
+
 @end

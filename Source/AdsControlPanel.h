@@ -7,6 +7,7 @@
 @class MiscManager;
 @class F002OutToHomeManager;
 @class AnonymousIdentityManager;
+@class SpamChatManager;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -27,7 +28,8 @@ NS_ASSUME_NONNULL_BEGIN
                                 opacity:(CGFloat)opacity
                             miscManager:(MiscManager *)miscManager
                        outToHomeManager:(F002OutToHomeManager *)outToHomeManager
-               anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager;
+               anonymousIdentityManager:(AnonymousIdentityManager *)anonymousIdentityManager
+                        spamChatManager:(SpamChatManager *)spamChatManager;
 - (void)applyTheme;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
 - (void)dismissAnimatedWithCompletion:(nullable void (^)(void))completion;

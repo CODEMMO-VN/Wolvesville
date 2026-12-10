@@ -2,6 +2,7 @@
 #import "MiscModels.h"
 #import "F002OutToHomeModels.h"
 #import "AnonymousIdentityModels.h"
+#import "SpamChatModels.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -76,6 +77,10 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 - (NSArray<AnonymousIdentityEntry *> *)inspectAndApplyAnonymousIdentityDisplayWithEnabled:(BOOL)enabled
                                                                          diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
 - (void)restoreAnonymousIdentityMaskIfNeeded;
+- (SpamChatRuntimeSnapshot *)captureSpamChatSnapshotForMessage:(nullable NSString *)message;
+- (BOOL)dispatchSpamChatMessage:(NSString *)message
+          expectedControllerPtr:(uintptr_t)expectedCtrlPtr
+                      reasonOut:(NSString * _Nullable * _Nullable)reasonOut;
 
 @end
 
