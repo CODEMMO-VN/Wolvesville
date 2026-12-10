@@ -35,6 +35,7 @@ static atomic_bool gAdsControlSuppressionActive = false;
         case AdsDiagEventSuppressedByTestMode: return @"AD_SUPPRESSED_BY_TEST_MODE";
         case AdsDiagEventRewardCallbackReceived: return @"REWARD_CALLBACK_RECEIVED";
         case AdsDiagEventServerRewardConfirmed: return @"SERVER_REWARD_CONFIRMED";
+        default: return @"AD_UNKNOWN";
     }
 }
 

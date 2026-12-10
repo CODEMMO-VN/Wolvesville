@@ -10,6 +10,7 @@
 #import "F002OutToHomeManager.h"
 #import "AnonymousIdentityManager.h"
 #import "ToolkitDebugManager.h"
+#import "Il2CppRuntimeBridge.h"
 
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
