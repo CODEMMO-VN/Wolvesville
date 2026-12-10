@@ -98,6 +98,7 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 @property (nonatomic, assign) uintptr_t trackedAnonChatControllerPtr;
 @property (nonatomic, assign) BOOL hasSavedEndMatchAdEnable;
 @property (nonatomic, assign) BOOL savedEndMatchAdEnable;
+- (void)invokeVoidMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass;
 @end
 
 @implementation Il2CppRuntimeBridge
