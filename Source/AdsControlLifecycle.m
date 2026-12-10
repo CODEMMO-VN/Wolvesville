@@ -151,6 +151,7 @@
 - (void)handleAppDidEnterBackground {
     dispatch_async(dispatch_get_main_queue(), ^{
         [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
+        [self.outToHomeManager cancelActiveFlowForReason:@"App Backgrounded"];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
         [self.anonymousIdentityManager stopWatcherForReason:@"App Backgrounded"];
         [[ToolkitDebugManager sharedManager] handleAppDidEnterBackground];

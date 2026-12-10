@@ -25,6 +25,18 @@
     }
 }
 
++ (NSString *)labelForState:(F002OutToHomeState)state {
+    switch (state) {
+        case F002StateIdle: return @"IDLE";
+        case F002StateDisconnectRequested: return @"DISCONNECT_REQUESTED";
+        case F002StateDisconnectConfirmed: return @"DISCONNECT_CONFIRMED";
+        case F002StateTransitioningHome: return @"TRANSITIONING_HOME";
+        case F002StateHomeReady: return @"HOME_READY";
+        case F002StateFailed: return @"FAILED";
+        default: return @"IDLE";
+    }
+}
+
 + (NSString *)labelForConnectionState:(NSInteger)connectionState {
     switch (connectionState) {
         case 0: return @"InitSetup";

@@ -70,6 +70,7 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 - (F002MatchSnapshot *)captureF002MatchStateSnapshot;
 - (BOOL)executeF002OutToHomeWithoutQuitMessageWithSnapshot:(F002MatchSnapshot * _Nullable * _Nullable)snapshotOut
                                           diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
+- (BOOL)forceF002BackToMenuSceneFallback;
 - (NSArray<AnonymousIdentityEntry *> *)inspectAndApplyAnonymousIdentityDisplayWithEnabled:(BOOL)enabled
                                                                          diagnosticDetail:(NSString * _Nullable * _Nullable)detailOut;
 - (void)restoreAnonymousIdentityMaskIfNeeded;

@@ -11,6 +11,7 @@
 - (nullable id)fullScreenContentDelegate;
 - (void)adDidDismissFullScreenContent:(id)ad;
 - (void)presentFromRootViewController:(nullable UIViewController *)rootViewController;
+- (void)show;
 @end
 
 @implementation Il2CppLiveAdsSnapshot
@@ -98,6 +99,8 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
 @property (nonatomic, assign) uintptr_t trackedAnonChatControllerPtr;
 @property (nonatomic, assign) BOOL hasSavedEndMatchAdEnable;
 @property (nonatomic, assign) BOOL savedEndMatchAdEnable;
+@property (nonatomic, assign) BOOL hasSavedAllowShowBannerAds;
+@property (nonatomic, assign) BOOL savedAllowShowBannerAds;
 - (void)invokeVoidMethod:(const char *)methodName onObject:(Il2CppObject *)obj ofClass:(Il2CppClass *)klass;
 @end
 
@@ -394,66 +397,158 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     }
 }
 
-static IMP gOrigGadInterstitialPresentIMP = NULL;
-static IMP gOrigGadBannerDidMoveToWindowIMP = NULL;
+typedef struct {
+    const char *className;
+    IMP origIMP;
+} AdSwizzleEntry;
+
+static AdSwizzleEntry gPresentHooks[] = {
+    {"GADInterstitialAd", NULL},
+    {"GAMInterstitialAd", NULL},
+    {"GADAppOpenAd", NULL},
+};
+
+static AdSwizzleEntry gShowFullScreenHooks[] = {
+    {"GADUInterstitial", NULL},
+    {"GAMUInterstitial", NULL},
+    {"GADUAppOpenAd", NULL},
+};
+
+static AdSwizzleEntry gBannerWindowHooks[] = {
+    {"GADBannerView", NULL},
+    {"GAMBannerView", NULL},
+    {"GADNativeTemplateView", NULL},
+};
+
+static AdSwizzleEntry gBannerShowHooks[] = {
+    {"GADUBanner", NULL},
+    {"GAMUBanner", NULL},
+    {"GADUNativeTemplateAd", NULL},
+};
+
+static IMP findOrigIMP(AdSwizzleEntry *entries, size_t count, Class cls) {
+    for (size_t i = 0; i < count; i++) {
+        Class target = objc_getClass(entries[i].className);
+        if (target && [cls isSubclassOfClass:target] && entries[i].origIMP) {
+            return entries[i].origIMP;
+        }
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (entries[i].origIMP) return entries[i].origIMP;
+    }
+    return NULL;
+}
+
+static void swizzleEntries(AdSwizzleEntry *entries, size_t count, SEL sel, IMP replacement) {
+    for (size_t i = 0; i < count; i++) {
+        Class cls = objc_getClass(entries[i].className);
+        if (!cls) continue;
+        Method m = class_getInstanceMethod(cls, sel);
+        if (m) {
+            entries[i].origIMP = method_setImplementation(m, replacement);
+        }
+    }
+}
+
+static void dispatchSuppressedFullScreenCleanup(id adObj, const char *component, const char *methodName) {
+    [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
+                                            component:[NSString stringWithUTF8String:component]
+                                               method:[NSString stringWithUTF8String:methodName]
+                                             category:@"ADS"
+                                                 code:@"AD_SUPPRESSED_BY_TEST_MODE"
+                                             severity:ToolkitDiagnosticSeverityInfo
+                                         runtimeState:@"AD_SUPPRESSED_BY_TEST_MODE"
+                                           matchState:nil
+                                               result:@"Suppressed ad presentation; dispatching dismiss callback"
+                                         errorDetails:nil];
+    id delegate = nil;
+    if (adObj && [adObj respondsToSelector:@selector(fullScreenContentDelegate)]) {
+        delegate = ((id (*)(id, SEL))objc_msgSend)(adObj, @selector(fullScreenContentDelegate));
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (delegate && [delegate respondsToSelector:@selector(adDidDismissFullScreenContent:)]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(delegate, @selector(adDidDismissFullScreenContent:), adObj);
+        }
+        [[Il2CppRuntimeBridge sharedBridge] invokeInterstitialHideCallbackIfSafe];
+    });
+}
 
 static void adscontrol_gadInterstitialPresent(id self, SEL _cmd, UIViewController *vc) {
     if ([AdsEntitlementService isAdsControlSuppressionActive]) {
-        [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
-                                                component:@"GADInterstitialAd"
-                                                   method:@"presentFromRootViewController:"
-                                                 category:@"ADS"
-                                                     code:@"AD_SUPPRESSED_BY_TEST_MODE"
-                                                 severity:ToolkitDiagnosticSeverityInfo
-                                             runtimeState:@"AD_SUPPRESSED_BY_TEST_MODE"
-                                               matchState:nil
-                                                   result:@"Suppressed interstitial display; dispatching dismiss callback"
-                                             errorDetails:nil];
-        id delegate = nil;
-        if ([self respondsToSelector:@selector(fullScreenContentDelegate)]) {
-            delegate = ((id (*)(id, SEL))objc_msgSend)(self, @selector(fullScreenContentDelegate));
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (delegate && [delegate respondsToSelector:@selector(adDidDismissFullScreenContent:)]) {
-                ((void (*)(id, SEL, id))objc_msgSend)(delegate, @selector(adDidDismissFullScreenContent:), self);
-            }
-            [[Il2CppRuntimeBridge sharedBridge] invokeInterstitialHideCallbackIfSafe];
-        });
+        dispatchSuppressedFullScreenCleanup(self, class_getName([self class]), "presentFromRootViewController:");
         return;
     }
-    if (gOrigGadInterstitialPresentIMP) {
-        ((void (*)(id, SEL, UIViewController *))gOrigGadInterstitialPresentIMP)(self, _cmd, vc);
+    IMP orig = findOrigIMP(gPresentHooks, sizeof(gPresentHooks) / sizeof(gPresentHooks[0]), [self class]);
+    if (orig) {
+        ((void (*)(id, SEL, UIViewController *))orig)(self, _cmd, vc);
+    }
+}
+
+static void adscontrol_gaduFullScreenShow(id self, SEL _cmd) {
+    if ([AdsEntitlementService isAdsControlSuppressionActive]) {
+        dispatchSuppressedFullScreenCleanup(nil, class_getName([self class]), "show");
+        return;
+    }
+    IMP orig = findOrigIMP(gShowFullScreenHooks, sizeof(gShowFullScreenHooks) / sizeof(gShowFullScreenHooks[0]), [self class]);
+    if (orig) {
+        ((void (*)(id, SEL))orig)(self, _cmd);
     }
 }
 
 static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
-    if (gOrigGadBannerDidMoveToWindowIMP) {
-        ((void (*)(id, SEL))gOrigGadBannerDidMoveToWindowIMP)(self, _cmd);
+    IMP orig = findOrigIMP(gBannerWindowHooks, sizeof(gBannerWindowHooks) / sizeof(gBannerWindowHooks[0]), [self class]);
+    if (orig) {
+        ((void (*)(id, SEL))orig)(self, _cmd);
     }
     if ([AdsEntitlementService isAdsControlSuppressionActive]) {
         self.hidden = YES;
     }
 }
 
+static void adscontrol_gaduBannerShow(id self, SEL _cmd) {
+    if ([AdsEntitlementService isAdsControlSuppressionActive]) {
+        [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
+                                                component:[NSString stringWithUTF8String:class_getName([self class])]
+                                                   method:@"show"
+                                                 category:@"ADS"
+                                                     code:@"AD_SUPPRESSED_BY_TEST_MODE"
+                                                 severity:ToolkitDiagnosticSeverityInfo
+                                             runtimeState:@"AD_SUPPRESSED_BY_TEST_MODE"
+                                               matchState:nil
+                                                   result:@"Suppressed banner/native ad show in Test Mode"
+                                             errorDetails:nil];
+        return;
+    }
+    IMP orig = findOrigIMP(gBannerShowHooks, sizeof(gBannerShowHooks) / sizeof(gBannerShowHooks[0]), [self class]);
+    if (orig) {
+        ((void (*)(id, SEL))orig)(self, _cmd);
+    }
+}
+
+static void hideAdBannerViewsRecursively(UIView *view) {
+    if (!view) return;
+    NSString *clsName = NSStringFromClass([view class]);
+    if ([clsName isEqualToString:@"GADBannerView"] ||
+        [clsName isEqualToString:@"GAMBannerView"] ||
+        [clsName isEqualToString:@"GADNativeTemplateView"]) {
+        view.hidden = YES;
+    }
+    for (UIView *sub in view.subviews) {
+        hideAdBannerViewsRecursively(sub);
+    }
+}
+
 - (void)installAdMobSuppressionHooksIfNeeded {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class gadInterCls = NSClassFromString(@"GADInterstitialAd");
-        SEL presentSel = @selector(presentFromRootViewController:);
-        if (gadInterCls) {
-            Method m = class_getInstanceMethod(gadInterCls, presentSel);
-            if (m) {
-                gOrigGadInterstitialPresentIMP = method_setImplementation(m, (IMP)adscontrol_gadInterstitialPresent);
-            }
-        }
-        Class gadBannerCls = NSClassFromString(@"GADBannerView");
-        SEL moveSel = @selector(didMoveToWindow);
-        if (gadBannerCls) {
-            Method m = class_getInstanceMethod(gadBannerCls, moveSel);
-            if (m) {
-                gOrigGadBannerDidMoveToWindowIMP = method_setImplementation(m, (IMP)adscontrol_gadBannerDidMoveToWindow);
-            }
-        }
+        swizzleEntries(gPresentHooks, sizeof(gPresentHooks) / sizeof(gPresentHooks[0]),
+                       @selector(presentFromRootViewController:), (IMP)adscontrol_gadInterstitialPresent);
+        swizzleEntries(gShowFullScreenHooks, sizeof(gShowFullScreenHooks) / sizeof(gShowFullScreenHooks[0]),
+                       @selector(show), (IMP)adscontrol_gaduFullScreenShow);
+        swizzleEntries(gBannerWindowHooks, sizeof(gBannerWindowHooks) / sizeof(gBannerWindowHooks[0]),
+                       @selector(didMoveToWindow), (IMP)adscontrol_gadBannerDidMoveToWindow);
+        swizzleEntries(gBannerShowHooks, sizeof(gBannerShowHooks) / sizeof(gBannerShowHooks[0]),
+                       @selector(show), (IMP)adscontrol_gaduBannerShow);
     });
 }
 
@@ -462,7 +557,21 @@ static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
     __weak typeof(self) weakSelf = self;
     [self runOnMainThreadSync:^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || ![strongSelf ensureResolved]) return;
+        if (!strongSelf) return;
+
+        if (enabled) {
+            if (@available(iOS 13.0, *)) {
+                for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+                    if ([scene isKindOfClass:[UIWindowScene class]]) {
+                        for (UIWindow *win in ((UIWindowScene *)scene).windows) {
+                            hideAdBannerViewsRecursively(win);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (![strongSelf ensureResolved]) return;
 
         Il2CppClass *dataAdminClass = [strongSelf findClassNamespace:"" name:"DataAdmin"];
         Il2CppObject *dataAdminObj = dataAdminClass ? [strongSelf findActiveUnityObjectOfClass:dataAdminClass] : NULL;
@@ -473,6 +582,22 @@ static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
                 Il2CppObject *settingObj = [strongSelf readObjectField:"setting" onObject:cssData ofClass:cssDataClass];
                 if (settingObj) {
                     Il2CppClass *settingClass = strongSelf.p_object_get_class(settingObj);
+                    FieldInfo *bannerField = strongSelf.p_class_get_field_from_name(settingClass, "isAllowShowBannerAds");
+                    if (bannerField && strongSelf.p_field_set_value) {
+                        if (enabled) {
+                            if (!strongSelf.hasSavedAllowShowBannerAds) {
+                                strongSelf.savedAllowShowBannerAds = [strongSelf readBoolField:"isAllowShowBannerAds" onObject:settingObj ofClass:settingClass fallback:YES];
+                                strongSelf.hasSavedAllowShowBannerAds = YES;
+                            }
+                            uint8_t zero = 0;
+                            strongSelf.p_field_set_value(settingObj, bannerField, &zero);
+                        } else if (strongSelf.hasSavedAllowShowBannerAds) {
+                            uint8_t orig = strongSelf.savedAllowShowBannerAds ? 1 : 0;
+                            strongSelf.p_field_set_value(settingObj, bannerField, &orig);
+                            strongSelf.hasSavedAllowShowBannerAds = NO;
+                        }
+                    }
+
                     Il2CppObject *endMatchObj = [strongSelf readObjectField:"endMatchAdSetting" onObject:settingObj ofClass:settingClass];
                     if (endMatchObj) {
                         Il2CppClass *emClass = strongSelf.p_object_get_class(endMatchObj);
@@ -1182,7 +1307,12 @@ static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
         Il2CppObject *inGameObj = [strongSelf findActiveUnityObjectOfClass:inGameClass];
         if (!inGameObj || ![strongSelf isUnityObjectAlive:inGameObj]) {
             snap.inMatch = NO;
-            snap.diagnosticDetail = @"NO_ACTIVE_MATCH: Lobby or InGameDataAdmin inactive";
+            Il2CppClass *homeClass = [strongSelf findClassNamespace:"" name:"HomeController"];
+            Il2CppObject *homeObj = homeClass ? [strongSelf findActiveUnityObjectOfClass:homeClass] : NULL;
+            snap.homeReady = (homeObj != NULL && [strongSelf isUnityObjectAlive:homeObj]);
+            snap.diagnosticDetail = snap.homeReady
+                ? @"HOME_READY: HomeController active"
+                : @"NO_ACTIVE_MATCH: Lobby or InGameDataAdmin inactive";
             return;
         }
 
@@ -1190,6 +1320,11 @@ static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
         snap.gameStage = [strongSelf readInt32Field:"gameStage" onObject:inGameObj ofClass:inGameClass fallback:0];
         snap.realtimeConnectionState = [strongSelf readInt32Field:"_realtimeConnectionState" onObject:inGameObj ofClass:inGameClass fallback:0];
         snap.inMatch = (!snap.isQuitting && snap.gameStage > 0 && snap.gameStage != 8 && snap.gameStage != 10);
+        if (!snap.inMatch) {
+            Il2CppClass *homeClass = [strongSelf findClassNamespace:"" name:"HomeController"];
+            Il2CppObject *homeObj = homeClass ? [strongSelf findActiveUnityObjectOfClass:homeClass] : NULL;
+            snap.homeReady = (homeObj != NULL && [strongSelf isUnityObjectAlive:homeObj]);
+        }
 
         Il2CppObject *matchingObj = [strongSelf readObjectField:"matchingData" onObject:inGameObj ofClass:inGameClass];
         if (matchingObj) {
@@ -1256,7 +1391,7 @@ static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
             return;
         }
 
-        // Invoke OnEventPlayerWantToQuit(false) WITHOUT SendQuitGameMessage(ActionReportSuicidal=10)
+        // Invoke OnEventPlayerWantToQuit(false) WITHOUT SendQuitGameMessage / ActionReportSuicidal(10)
         uint8_t isEndGame = 0;
         void *params[1] = { &isEndGame };
         Il2CppObject *exc = NULL;
@@ -1267,15 +1402,65 @@ static void adscontrol_gadBannerDidMoveToWindow(UIView *self, SEL _cmd) {
             return;
         }
 
+        // Trigger RealTimeManagerPortal.WaitGameConnectionCleanUpAndBackToHome() so scene transitions back to Home
+        BOOL cleanupStarted = NO;
+        Il2CppClass *rtmClass = [strongSelf findClassNamespace:"" name:"RealTimeManagerPortal"];
+        Il2CppObject *rtmObj = rtmClass ? [strongSelf findActiveUnityObjectOfClass:rtmClass] : NULL;
+        if (rtmObj && [strongSelf isUnityObjectAlive:rtmObj]) {
+            const MethodInfo *cleanupMethod = strongSelf.p_class_get_method_from_name(rtmClass, "WaitGameConnectionCleanUpAndBackToHome", 0);
+            if (cleanupMethod) {
+                Il2CppObject *cleanupExc = NULL;
+                strongSelf.p_runtime_invoke(cleanupMethod, rtmObj, NULL, &cleanupExc);
+                cleanupStarted = (cleanupExc == NULL);
+            }
+        }
+
         snap.voluntaryLeaveEventSent = NO;
         snap.disconnectTriggered = YES;
         strongSelf.lastBridgeState = Il2CppBridgeStateExecutionConfirmed;
         dispatched = YES;
-        detail = @"DISCONNECT_DISPATCHED: OnEventPlayerWantToQuit(false) invoked without ActionReportSuicidal(10)";
+        detail = cleanupStarted
+            ? @"DISCONNECT_DISPATCHED: OnEventPlayerWantToQuit(false) + WaitGameConnectionCleanUpAndBackToHome invoked"
+            : @"DISCONNECT_DISPATCHED: OnEventPlayerWantToQuit(false) invoked (fallback BackToMenuScene armed)";
     }];
 
     if (detailOut) *detailOut = detail;
     return dispatched;
+}
+
+- (BOOL)forceF002BackToMenuSceneFallback {
+    __block BOOL invoked = NO;
+    __weak typeof(self) weakSelf = self;
+    [self runOnMainThreadSync:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || ![strongSelf ensureResolved]) return;
+
+        Il2CppClass *uiUtilClass = [strongSelf findClassNamespace:"" name:"UtilityUI"];
+        if (uiUtilClass) {
+            const MethodInfo *hideLoading = strongSelf.p_class_get_method_from_name(uiUtilClass, "ShowLoadingWaiting", 1);
+            if (hideLoading) {
+                uint8_t show = 0;
+                void *args[1] = { &show };
+                Il2CppObject *exc = NULL;
+                strongSelf.p_runtime_invoke(hideLoading, NULL, args, &exc);
+            }
+        }
+
+        Il2CppClass *mmClass = [strongSelf findClassNamespace:"" name:"HloMatchmaking"];
+        Il2CppObject *mmObj = mmClass ? [strongSelf findActiveUnityObjectOfClass:mmClass] : NULL;
+        if (mmObj && [strongSelf isUnityObjectAlive:mmObj]) {
+            const MethodInfo *backMethod = strongSelf.p_class_get_method_from_name(mmClass, "BackToMenuScene", 2);
+            if (backMethod) {
+                int32_t reason = 6;
+                uint8_t needReset = 1;
+                void *args[2] = { &reason, &needReset };
+                Il2CppObject *exc = NULL;
+                strongSelf.p_runtime_invoke(backMethod, mmObj, args, &exc);
+                invoked = (exc == NULL);
+            }
+        }
+    }];
+    return invoked;
 }
 
 - (NSArray<AnonymousIdentityEntry *> *)inspectAndApplyAnonymousIdentityDisplayWithEnabled:(BOOL)enabled

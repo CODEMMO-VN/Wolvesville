@@ -1234,5 +1234,109 @@ class TestCriticalThreeModuleRepair(unittest.TestCase):
         self.assertTrue(curtain_tick(False, 3, True))   # OFF preserves default curtain
 
 
+class TestAdsBypassAndF002Repair(unittest.TestCase):
+    def test_expanded_admob_gam_gadu_hooks_and_banner_suppression(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for token in (
+            '"GADInterstitialAd"',
+            '"GAMInterstitialAd"',
+            '"GADAppOpenAd"',
+            '"GADUInterstitial"',
+            '"GAMUInterstitial"',
+            '"GADUAppOpenAd"',
+            '"GADBannerView"',
+            '"GAMBannerView"',
+            '"GADNativeTemplateView"',
+            '"GADUBanner"',
+            '"GAMUBanner"',
+            '"GADUNativeTemplateAd"',
+            "isAllowShowBannerAds",
+            "hideAdBannerViewsRecursively",
+            "adscontrol_gaduFullScreenShow",
+            "adscontrol_gaduBannerShow",
+        ):
+            self.assertIn(token, bsrc)
+
+    def test_f002_state_machine_and_home_transition_wiring(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "F002OutToHomeModels.h"), "r", encoding="utf-8") as f:
+            mh = f.read()
+        for s in ("F002StateIdle", "F002StateDisconnectRequested", "F002StateDisconnectConfirmed",
+                  "F002StateTransitioningHome", "F002StateHomeReady", "F002StateFailed"):
+            self.assertIn(s, mh)
+
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        for token in ("WaitGameConnectionCleanUpAndBackToHome", "forceF002BackToMenuSceneFallback",
+                      "BackToMenuScene", "HomeController"):
+            self.assertIn(token, bsrc)
+
+        with open(os.path.join(root_dir, "Source", "F002OutToHomeManager.m"), "r", encoding="utf-8") as f:
+            mgr = f.read()
+        for token in ("requestGeneration", "cancelActiveFlowForReason:", "forceF002BackToMenuSceneFallback",
+                      "Timeout waiting for Home transition"):
+            self.assertIn(token, mgr)
+
+    def test_f002_state_machine_scenarios(self):
+        # Simulate single click, duplicate click, already at Home, fallback, timeout, stale generation
+        class SimF002:
+            def __init__(self):
+                self.state = "IDLE"
+                self.gen = 0
+                self.processing = False
+                self.fallback_called = False
+
+            def trigger(self, in_match):
+                if self.processing:
+                    return False
+                if not in_match:
+                    self.state = "HOME_READY"
+                    return False
+                self.gen += 1
+                self.processing = True
+                self.state = "DISCONNECT_REQUESTED"
+                self.state = "TRANSITIONING_HOME"
+                return True
+
+            def tick(self, gen, ticks_rem, in_match, conn_state):
+                if gen != self.gen:
+                    return "STALE_IGNORED"
+                if conn_state == 6:
+                    self.state = "DISCONNECT_CONFIRMED"
+                if in_match and ticks_rem <= 8 and not self.fallback_called:
+                    self.fallback_called = True
+                    self.state = "TRANSITIONING_HOME"
+                if not in_match:
+                    self.state = "HOME_READY"
+                    self.processing = False
+                    return "HOME_READY"
+                if ticks_rem <= 0:
+                    self.state = "FAILED"
+                    self.processing = False
+                    return "FAILED"
+                return self.state
+
+        s = SimF002()
+        self.assertFalse(s.trigger(False))
+        self.assertEqual(s.state, "HOME_READY")
+        self.assertTrue(s.trigger(True))
+        self.assertFalse(s.trigger(True))  # anti-double-click
+        self.assertEqual(s.tick(s.gen - 1, 10, True, 2), "STALE_IGNORED")
+        self.assertEqual(s.tick(s.gen, 8, True, 6), "TRANSITIONING_HOME")
+        self.assertTrue(s.fallback_called)
+        self.assertEqual(s.tick(s.gen, 6, False, 6), "HOME_READY")
+        self.assertFalse(s.processing)
+
+        # Timeout unlocks UI
+        s2 = SimF002()
+        self.assertTrue(s2.trigger(True))
+        self.assertEqual(s2.tick(s2.gen, 0, True, 2), "FAILED")
+        self.assertFalse(s2.processing)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
