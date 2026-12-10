@@ -1517,27 +1517,22 @@ static void hideAdBannerViewsRecursively(UIView *view) {
 
         uint32_t hdr = strongSelf.p_array_object_header_size ? strongSelf.p_array_object_header_size() : 32;
 
-        // Build verified playerId -> SeatIndex map from lsPlayerController
+        // Build verified playerId -> SeatIndex map from lsPlayerController (PlayerController[] C# array)
         NSMutableDictionary<NSString *, NSNumber *> *playerIdToSeat = [NSMutableDictionary dictionary];
         Il2CppObject *rosterObj = [strongSelf readObjectField:"lsPlayerController" onObject:inGameObj ofClass:inGameClass];
         if (rosterObj) {
-            Il2CppClass *rosterClass = strongSelf.p_object_get_class(rosterObj);
-            Il2CppObject *rosterItems = [strongSelf readObjectField:"_items" onObject:rosterObj ofClass:rosterClass];
-            int32_t rosterSize = [strongSelf readInt32Field:"_size" onObject:rosterObj ofClass:rosterClass fallback:0];
-            if (rosterItems && rosterSize > 0 && rosterSize <= 32) {
-                uint32_t rCap = strongSelf.p_array_length((Il2CppArray *)rosterItems);
-                int32_t rLimit = MIN(rosterSize, (int32_t)rCap);
-                Il2CppObject **rSlots = (Il2CppObject **)((uintptr_t)rosterItems + hdr);
-                for (int32_t r = 0; r < rLimit; r++) {
-                    Il2CppObject *pcObj = rSlots[r];
-                    if (!pcObj || ![strongSelf isUnityObjectAlive:pcObj]) continue;
-                    Il2CppObject *pdObj = [strongSelf readObjectField:"playerData" onObject:pcObj ofClass:pcClass];
-                    if (!pdObj) continue;
-                    NSString *pid = [strongSelf readStringField:"id" onObject:pdObj ofClass:pdClass];
-                    int32_t sIdx = [strongSelf readInt32Field:"seatIdx" onObject:pdObj ofClass:pdClass fallback:-1];
-                    if (pid.length > 0 && sIdx >= 0 && sIdx < 32) {
-                        playerIdToSeat[pid] = @(sIdx);
-                    }
+            uint32_t rCap = strongSelf.p_array_length((Il2CppArray *)rosterObj);
+            int32_t rLimit = (int32_t)MIN(rCap, 32U);
+            Il2CppObject **rSlots = (Il2CppObject **)((uintptr_t)rosterObj + hdr);
+            for (int32_t r = 0; r < rLimit; r++) {
+                Il2CppObject *pcObj = rSlots[r];
+                if (!pcObj || ![strongSelf isUnityObjectAlive:pcObj]) continue;
+                Il2CppObject *pdObj = [strongSelf readObjectField:"playerData" onObject:pcObj ofClass:pcClass];
+                if (!pdObj) continue;
+                NSString *pid = [strongSelf readStringField:"id" onObject:pdObj ofClass:pdClass];
+                int32_t sIdx = [strongSelf readInt32Field:"seatIdx" onObject:pdObj ofClass:pdClass fallback:-1];
+                if (pid.length > 0 && sIdx >= 0 && sIdx < 32) {
+                    playerIdToSeat[pid] = @(sIdx);
                 }
             }
         }
@@ -1617,7 +1612,7 @@ static void hideAdBannerViewsRecursively(UIView *view) {
                     resolvedCount++;
 
                     // Only unmask UI flag when valid non-negative seat was legitimately sent by server
-                    if (isHideSeat && hideSeatField) {
+                    if (isHideSeat && hideSeatField && strongSelf.p_field_set_value) {
                         if (strongSelf.p_gchandle_new && strongSelf.p_gchandle_get_target && strongSelf.p_gchandle_free) {
                             NSString *msgPtrKey = [NSString stringWithFormat:@"%p", msgObj];
                             if (!strongSelf.trackedAnonMsgHandles[msgPtrKey]) {
@@ -1681,7 +1676,7 @@ static void hideAdBannerViewsRecursively(UIView *view) {
         FieldInfo *hideSeatField = msgInGameClass ? strongSelf.p_class_get_field_from_name(msgInGameClass, "isHideSeat") : NULL;
 
         BOOL restoredAny = NO;
-        if (hideSeatField) {
+        if (hideSeatField && strongSelf.p_field_set_value) {
             uint8_t one = 1;
             for (NSNumber *handleNum in strongSelf.trackedAnonMsgHandles.allValues) {
                 uintptr_t handle = (uintptr_t)[handleNum unsignedLongLongValue];

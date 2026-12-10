@@ -1337,6 +1337,15 @@ class TestAdsBypassAndF002Repair(unittest.TestCase):
         self.assertEqual(s2.tick(s2.gen, 0, True, 2), "FAILED")
         self.assertFalse(s2.processing)
 
+    def test_anonymous_identity_uses_array_roster_and_field_set_guard(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            bsrc = f.read()
+        self.assertIn("Build verified playerId -> SeatIndex map from lsPlayerController (PlayerController[] C# array)", bsrc)
+        self.assertIn("if (isHideSeat && hideSeatField && strongSelf.p_field_set_value)", bsrc)
+        self.assertIn("if (hideSeatField && strongSelf.p_field_set_value)", bsrc)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
