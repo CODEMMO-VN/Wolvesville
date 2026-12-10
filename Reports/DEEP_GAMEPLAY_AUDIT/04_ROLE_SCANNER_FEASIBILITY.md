@@ -1,0 +1,11 @@
+# 04 — ROLE SCANNER FEASIBILITY (`5.41.1874`)
+
+| Category | Source in Client | Availability | Persistent Across Rounds / Death? | Feasibility |
+|---|---|---|---|---|
+| **A. `LOCAL_ROLE`** | `InGameDataAdmin.playerControllerMine.playerData` (`roleCode` `0x38`, `gangNow` `0x3C`, `roleCodeOriginal` `0x44`, `gangPublic` `0x40`), `get_GangSideMine()` | Always sent to local client after `RolePick` | Yes (updates on transformation/revive) | **FEASIBLE** (`STATIC VERIFIED`; `RUNTIME UNVERIFIED`) |
+| **B. `AUTHORIZED_ROLE`** | `InGameDataAdmin.lsWerewolfSeat` (`0x80`), `PlayerWerewolfData.roleNow` (`0x1C`), `PlayerReaperData.roleNow` (`0x18`), `ResponseAbilitySeerTrueSign`, `ResponseAbilityAuraSeerTrueSense`, `ResponseAbilityDetective`, `ResponseAbilityInspector`, `PlayerController.isKnowLover` (`0x64`), `namelessGangSworn` (`0xDC`) | Sent only when local player's role/ability authorizes it (Werewolf pack, Seer/Aura/Detective/Inspector check, Lover, Sworn Ally) | Yes within match memory | **CONDITIONALLY FEASIBLE** (only for authorized seats; `RUNTIME UNVERIFIED`) |
+| **C. `PUBLIC_ROLE`** | `PlayerData.gangPublic` (`0x40`), `PlayerController._goMaskRoleRevealed` / `_imgRoleRevealed`, death/hang reveals (`DeadData`) | Sent when role is publicly revealed by game rules | Yes | **FEASIBLE** (`STATIC VERIFIED`; `RUNTIME UNVERIFIED`) |
+| **D. `HISTORICAL_ROLE`** | `InGameDataAdmin.listRoleInMatchStatus` (`0x40`, `RoleStatusItem`: `isDead`, `roleCode`, `index`, `nbQuantity`), `LsGoodRole` (`0x30`), `LsUnknowRole` (`0x38`), `LsHistory` (`0x168`) | Match role pool / public graveyard history | Yes within match | **FEASIBLE** (`STATIC VERIFIED`; `RUNTIME UNVERIFIED`) |
+| **E. `SERVER_HIDDEN_ROLE`** | Opponent `PlayerData.roleCode` before reveal/investigation | **NOT sent by server** (left unknown/default on client) | N/A | **NOT AVAILABLE / SERVER AUTHORITY** |
+
+**Conclusion:** A **Role Scanner** can legally and reliably display **A (`LOCAL_ROLE`)**, **B (`AUTHORIZED_ROLE`)**, **C (`PUBLIC_ROLE`)**, and **D (`HISTORICAL_ROLE`)** (e.g., match role-pool tracker + authorized reveal/investigation log). It **cannot** read **E (`SERVER_HIDDEN_ROLE`)** because the server never transmits unrevealed opponent roles to the client.
