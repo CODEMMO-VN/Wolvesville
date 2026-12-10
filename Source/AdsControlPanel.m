@@ -509,6 +509,11 @@
     } completion:nil];
 }
 
+- (void)cancelPendingDismiss {
+    [self.layer removeAllAnimations];
+    [self removeFromSuperview];
+}
+
 - (void)dismissAnimatedWithCompletion:(void (^)(void))completion {
     __weak typeof(self) weakSelf = self;
     [UIView animateWithDuration:0.14 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{

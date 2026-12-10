@@ -1,5 +1,6 @@
 #import "AdsFloatingDragHandler.h"
 #import "AdsFloatingPositionStore.h"
+#import "AdsDiagnosticLogger.h"
 
 @interface AdsFloatingDragHandler ()
 @property (nonatomic, weak) UIView *targetView;
@@ -88,7 +89,8 @@
                                         self.dragStartCenter.y + translation.y);
         self.targetView.center = [self clampCenter:candidate];
     } else if (pan.state == UIGestureRecognizerStateEnded ||
-               pan.state == UIGestureRecognizerStateCancelled) {
+               pan.state == UIGestureRecognizerStateCancelled ||
+               pan.state == UIGestureRecognizerStateFailed) {
         self.targetView.center = [self clampCenter:self.targetView.center];
         CGRect safe = [self safeBoundsForTarget];
         CGFloat nx = CGRectGetWidth(safe) > 0.0 ? (self.targetView.center.x - CGRectGetMinX(safe)) / CGRectGetWidth(safe) : 0.92;
@@ -99,11 +101,19 @@
         [UIView animateWithDuration:0.15 animations:^{
             weakSelf.targetView.transform = CGAffineTransformIdentity;
         }];
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU"
+                                                message:[NSString stringWithFormat:@"GESTURE_STATE_CHANGED: pan=%ld isDragging=NO", (long)pan.state]];
+    } else {
+        self.isDragging = NO;
     }
 }
 
 - (void)handleTap:(UITapGestureRecognizer *)tap {
-    if (self.isDragging || tap.state != UIGestureRecognizerStateEnded) return;
+    if (tap.state != UIGestureRecognizerStateEnded) return;
+    if (self.isDragging) {
+        self.isDragging = NO;
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"GESTURE_STATE_CHANGED: cleared stale isDragging on tap"];
+    }
     __weak typeof(self) weakSelf = self;
     [UIView animateWithDuration:0.08 animations:^{
         weakSelf.targetView.transform = CGAffineTransformMakeScale(0.92, 0.92);

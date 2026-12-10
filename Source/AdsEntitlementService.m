@@ -12,6 +12,7 @@ static atomic_bool gAdsControlSuppressionActive = false;
 @property (nonatomic, assign, readwrite) AdsEntitlementErrorCode lastErrorCode;
 @property (nonatomic, assign, readwrite) BOOL isChecking;
 @property (nonatomic, assign, readwrite) AdsDiagnosticEventState lastAdEventState;
+@property (nonatomic, assign, readwrite) AdsLifecycleState lifecycleState;
 @property (nonatomic, copy, readwrite) NSString *verificationDetail;
 @property (nonatomic, copy, readwrite) NSString *testStatusText;
 @property (nonatomic, copy, readwrite) NSString *errorReasonText;
@@ -39,8 +40,43 @@ static atomic_bool gAdsControlSuppressionActive = false;
     }
 }
 
++ (NSString *)labelForLifecycleState:(AdsLifecycleState)state {
+    switch (state) {
+        case AdsLifecycleStateIdle: return @"IDLE";
+        case AdsLifecycleStateRequesting: return @"REQUESTING";
+        case AdsLifecycleStateLoaded: return @"LOADED";
+        case AdsLifecycleStatePresenting: return @"PRESENTING";
+        case AdsLifecycleStateDisplayed: return @"DISPLAYED";
+        case AdsLifecycleStateDismissed: return @"DISMISSED";
+        case AdsLifecycleStateFailed: return @"FAILED";
+        case AdsLifecycleStateNotAvailable: return @"NOT_AVAILABLE";
+        default: return @"IDLE";
+    }
+}
+
 - (void)recordAdEventState:(AdsDiagnosticEventState)state detail:(nullable NSString *)detail {
     self.lastAdEventState = state;
+    switch (state) {
+        case AdsDiagEventRequested:
+        case AdsDiagEventLoadStarted:
+            self.lifecycleState = AdsLifecycleStateRequesting;
+            break;
+        case AdsDiagEventLoaded:
+            self.lifecycleState = AdsLifecycleStateLoaded;
+            break;
+        case AdsDiagEventDisplayed:
+            self.lifecycleState = AdsLifecycleStateDisplayed;
+            break;
+        case AdsDiagEventDismissed:
+        case AdsDiagEventSuppressedByTestMode:
+            self.lifecycleState = AdsLifecycleStateDismissed;
+            break;
+        case AdsDiagEventFailed:
+            self.lifecycleState = AdsLifecycleStateFailed;
+            break;
+        default:
+            break;
+    }
     NSString *label = [[self class] labelForAdEventState:state];
     [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
                                             component:@"AdsEntitlementService"

@@ -37,6 +37,17 @@ typedef NS_ENUM(NSInteger, AdsDiagnosticEventState) {
     AdsDiagEventServerRewardConfirmed
 };
 
+typedef NS_ENUM(NSInteger, AdsLifecycleState) {
+    AdsLifecycleStateIdle = 0,
+    AdsLifecycleStateRequesting,
+    AdsLifecycleStateLoaded,
+    AdsLifecycleStatePresenting,
+    AdsLifecycleStateDisplayed,
+    AdsLifecycleStateDismissed,
+    AdsLifecycleStateFailed,
+    AdsLifecycleStateNotAvailable
+};
+
 @interface AdsEntitlementService : NSObject
 
 @property (nonatomic, assign) BOOL adsControlEnabled;
@@ -44,12 +55,14 @@ typedef NS_ENUM(NSInteger, AdsDiagnosticEventState) {
 @property (nonatomic, assign, readonly) AdsEntitlementErrorCode lastErrorCode;
 @property (nonatomic, assign, readonly) BOOL isChecking;
 @property (nonatomic, assign, readonly) AdsDiagnosticEventState lastAdEventState;
+@property (nonatomic, assign, readonly) AdsLifecycleState lifecycleState;
 @property (nonatomic, copy, readonly) NSString *verificationDetail;
 @property (nonatomic, copy, readonly) NSString *testStatusText;
 @property (nonatomic, copy, readonly) NSString *errorReasonText;
 
 + (BOOL)isAdsControlSuppressionActive;
 + (NSString *)labelForAdEventState:(AdsDiagnosticEventState)state;
++ (NSString *)labelForLifecycleState:(AdsLifecycleState)state;
 - (void)recordAdEventState:(AdsDiagnosticEventState)state detail:(nullable NSString *)detail;
 - (void)verifyWithCompletion:(void (^)(AdsEntitlementState state, NSString *detail))completion;
 - (void)runIsolatedTestScenario:(AdsTestScenario)scenario

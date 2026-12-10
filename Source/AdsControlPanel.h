@@ -31,6 +31,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)applyTheme;
 - (void)showAnimatedNearPoint:(CGPoint)anchorPoint inContainer:(UIView *)container;
 - (void)dismissAnimatedWithCompletion:(nullable void (^)(void))completion;
+- (void)cancelPendingDismiss;
 - (void)reclampToSafeArea;
 - (void)renderWithPresenter:(AdsStatusPresenter *)presenter
          entitlementService:(AdsEntitlementService *)entitlement

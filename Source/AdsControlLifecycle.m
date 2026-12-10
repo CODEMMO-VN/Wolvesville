@@ -12,6 +12,19 @@
 #import "ToolkitDebugManager.h"
 #import "Il2CppRuntimeBridge.h"
 
+@interface AdsControlOverlayWindow : UIWindow
+@end
+
+@implementation AdsControlOverlayWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (hit == self || hit == self.rootViewController.view) {
+        return nil;
+    }
+    return hit;
+}
+@end
+
 @interface AdsControlOverlayContainerView : UIView
 @property (nonatomic, copy, nullable) void (^onLayoutUpdated)(void);
 @end
@@ -35,6 +48,7 @@
 
 @interface AdsControlLifecycle ()
 @property (nonatomic, assign) BOOL started;
+@property (nonatomic, strong, nullable) AdsControlOverlayWindow *overlayWindow;
 @property (nonatomic, strong) AdsControlOverlayContainerView *overlayRoot;
 @property (nonatomic, strong) AdsFloatingLauncher *launcher;
 @property (nonatomic, strong) AdsFloatingDragHandler *dragHandler;
@@ -46,6 +60,8 @@
 @property (nonatomic, strong) F002OutToHomeManager *outToHomeManager;
 @property (nonatomic, strong) AnonymousIdentityManager *anonymousIdentityManager;
 @property (nonatomic, strong, nullable) AdsControlPanel *activePanel;
+@property (nonatomic, assign) BOOL isMenuOpen;
+@property (nonatomic, assign) BOOL hasOpenedMenuOnce;
 - (void)ensureOverlayAttached;
 - (void)togglePanel;
 - (void)closePanel;
@@ -202,6 +218,41 @@
     UIWindow *keyWindow = [self findActiveKeyWindow];
     if (!keyWindow) return;
 
+    if (!self.overlayWindow) {
+        if (@available(iOS 13.0, *)) {
+            UIWindowScene *targetScene = keyWindow.windowScene;
+            if (!targetScene) {
+                for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+                    if ([scene isKindOfClass:[UIWindowScene class]]) {
+                        targetScene = (UIWindowScene *)scene;
+                        break;
+                    }
+                }
+            }
+            if (targetScene) {
+                self.overlayWindow = [[AdsControlOverlayWindow alloc] initWithWindowScene:targetScene];
+            } else {
+                self.overlayWindow = [[AdsControlOverlayWindow alloc] initWithFrame:keyWindow.bounds];
+            }
+        } else {
+            self.overlayWindow = [[AdsControlOverlayWindow alloc] initWithFrame:keyWindow.bounds];
+        }
+        self.overlayWindow.frame = keyWindow.bounds;
+        self.overlayWindow.windowLevel = UIWindowLevelStatusBar + 100.0;
+        self.overlayWindow.backgroundColor = [UIColor clearColor];
+        self.overlayWindow.opaque = NO;
+        UIViewController *rootVC = [[UIViewController alloc] init];
+        rootVC.view.backgroundColor = [UIColor clearColor];
+        rootVC.view.userInteractionEnabled = YES;
+        self.overlayWindow.rootViewController = rootVC;
+        self.overlayWindow.hidden = NO;
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"WINDOW_STATE_CHANGED: created dedicated passthrough overlayWindow"];
+    } else if (self.overlayWindow.hidden) {
+        self.overlayWindow.hidden = NO;
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"WINDOW_STATE_CHANGED: restored overlayWindow.hidden=NO"];
+    }
+
+    UIView *hostView = self.overlayWindow.rootViewController.view;
     if (!self.overlayRoot) {
         self.positionStore = [[AdsFloatingPositionStore alloc] init];
         self.settings = [[AdsControlSettings alloc] init];
@@ -215,12 +266,14 @@
         self.outToHomeManager = [[F002OutToHomeManager alloc] init];
         self.anonymousIdentityManager = [[AnonymousIdentityManager alloc] init];
 
-        self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:keyWindow.bounds];
+        self.overlayRoot = [[AdsControlOverlayContainerView alloc] initWithFrame:hostView.bounds];
         self.overlayRoot.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        self.overlayRoot.userInteractionEnabled = YES;
 
         CGFloat sz = self.settings.launcherSize;
         self.launcher = [[AdsFloatingLauncher alloc] initWithFrame:CGRectMake(0, 0, sz, sz)];
         self.launcher.hidden = !self.settings.launcherVisible;
+        self.launcher.userInteractionEnabled = YES;
         [self.overlayRoot addSubview:self.launcher];
 
         self.dragHandler = [[AdsFloatingDragHandler alloc] initWithTargetView:self.launcher
@@ -236,22 +289,41 @@
         };
     }
 
-    if (self.overlayRoot.superview != keyWindow) {
-        self.overlayRoot.frame = keyWindow.bounds;
-        [keyWindow addSubview:self.overlayRoot];
+    if (self.overlayRoot.superview != hostView) {
+        self.overlayRoot.frame = hostView.bounds;
+        [hostView addSubview:self.overlayRoot];
         self.launcher.hidden = !self.settings.launcherVisible;
         [self.dragHandler applyStoredPosition];
-        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ATTACH" message:@"Attached overlay to primary UIWindow"];
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ATTACH" message:@"Attached overlay to dedicated AdsControlOverlayWindow"];
+    }
+    [hostView bringSubviewToFront:self.overlayRoot];
+    [self.overlayRoot bringSubviewToFront:self.launcher];
+    if (self.activePanel) {
+        [self.overlayRoot bringSubviewToFront:self.activePanel];
     }
 }
 
 - (void)togglePanel {
-    if (self.activePanel) {
+    [self ensureOverlayAttached];
+    if (self.activePanel || self.isMenuOpen) {
         [self closePanel];
         return;
     }
 
+    NSString *reqCode = self.hasOpenedMenuOnce ? @"REOPEN_REQUESTED" : @"OPEN_REQUESTED";
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:reqCode];
+
+    if (!self.overlayRoot || CGRectIsEmpty(self.overlayRoot.bounds)) {
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"REOPEN_FAILED: overlayRoot missing or zero bounds"];
+        self.isMenuOpen = NO;
+        return;
+    }
+
     [self.launcher setCompactDimmed:NO];
+    self.launcher.userInteractionEnabled = YES;
+    self.overlayRoot.hidden = NO;
+    self.overlayRoot.userInteractionEnabled = YES;
+
     __weak typeof(self) weakSelf = self;
     AdsControlPanel *panel = [[AdsControlPanel alloc] initWithContainerBounds:self.overlayRoot.bounds
                                                                       opacity:self.settings.menuOpacity
@@ -259,6 +331,8 @@
                                                              outToHomeManager:self.outToHomeManager
                                                      anonymousIdentityManager:self.anonymousIdentityManager];
     self.activePanel = panel;
+    self.isMenuOpen = YES;
+    self.hasOpenedMenuOnce = YES;
     panel.onCloseTapped = ^{ [weakSelf closePanel]; };
     panel.onMinimizeTapped = ^{
         [weakSelf closePanel];
@@ -314,14 +388,22 @@
 
     [self renderActivePanel];
     [panel showAnimatedNearPoint:self.launcher.center inContainer:self.overlayRoot];
+    [self.overlayRoot bringSubviewToFront:panel];
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"OPENED"];
     [self refreshEntitlement];
 }
 
 - (void)closePanel {
-    if (!self.activePanel) return;
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"CLOSE_REQUESTED"];
     AdsControlPanel *panel = self.activePanel;
     self.activePanel = nil;
-    [panel dismissAnimatedWithCompletion:nil];
+    self.isMenuOpen = NO;
+    if (!panel) {
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"CLOSED (already nil)"];
+        return;
+    }
+    [panel cancelPendingDismiss];
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"MENU" message:@"CLOSED"];
 }
 
 - (void)renderActivePanel {

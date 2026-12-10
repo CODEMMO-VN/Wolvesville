@@ -1,5 +1,6 @@
 #import "Il2CppRuntimeBridge.h"
 #import "AdsEntitlementService.h"
+#import "AdsDiagnosticLogger.h"
 #import "ToolkitDebugManager.h"
 #import <dlfcn.h>
 #import <objc/message.h>
@@ -467,7 +468,19 @@ static void swizzleEntries(AdSwizzleEntry *entries, size_t count, SEL sel, IMP r
     }
 }
 
+static const void *kAdControlSuppressedAssocKey = &kAdControlSuppressedAssocKey;
+
 static void dispatchSuppressedFullScreenCleanup(id adObj, const char *component, const char *methodName) {
+    if (adObj && objc_getAssociatedObject(adObj, kAdControlSuppressedAssocKey)) {
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:@"CALLBACK_DUPLICATED: skipped duplicate ad dismiss dispatch"];
+        return;
+    }
+    if (adObj) {
+        objc_setAssociatedObject(adObj, kAdControlSuppressedAssocKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS"
+                                            message:[NSString stringWithFormat:@"AD_REQUESTED -> AD_SUPPRESSED_BY_TEST_MODE (%s.%s)", component, methodName]];
     [[ToolkitDebugManager sharedManager] recordModule:@"Ads Control"
                                             component:[NSString stringWithUTF8String:component]
                                                method:[NSString stringWithUTF8String:methodName]
@@ -485,7 +498,10 @@ static void dispatchSuppressedFullScreenCleanup(id adObj, const char *component,
     dispatch_async(dispatch_get_main_queue(), ^{
         if (delegate && [delegate respondsToSelector:@selector(adDidDismissFullScreenContent:)]) {
             ((void (*)(id, SEL, id))objc_msgSend)(delegate, @selector(adDidDismissFullScreenContent:), adObj);
+        } else if (adObj && [adObj respondsToSelector:@selector(adDidDismissFullScreenContent:)]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(adObj, @selector(adDidDismissFullScreenContent:), adObj);
         }
+        [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:@"AD_DISMISSED: cleanup & loading dismiss dispatched"];
         [[Il2CppRuntimeBridge sharedBridge] invokeInterstitialHideCallbackIfSafe];
     });
 }
@@ -503,7 +519,7 @@ static void adscontrol_gadInterstitialPresent(id self, SEL _cmd, UIViewControlle
 
 static void adscontrol_gaduFullScreenShow(id self, SEL _cmd) {
     if ([AdsEntitlementService isAdsControlSuppressionActive]) {
-        dispatchSuppressedFullScreenCleanup(nil, class_getName([self class]), "show");
+        dispatchSuppressedFullScreenCleanup(self, class_getName([self class]), "show");
         return;
     }
     IMP orig = findOrigIMP(gShowFullScreenHooks, sizeof(gShowFullScreenHooks) / sizeof(gShowFullScreenHooks[0]), [self class]);
@@ -652,11 +668,46 @@ static void hideAdBannerViewsRecursively(UIView *view) {
     __weak typeof(self) weakSelf = self;
     [self runOnMainThreadSync:^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || ![strongSelf ensureResolved]) return;
+        if (!strongSelf) return;
+
+        // Dismiss any stray AdMob/SKStore presented view controller so no black backdrop remains
+        if (@available(iOS 13.0, *)) {
+            for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+                if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+                for (UIWindow *win in ((UIWindowScene *)scene).windows) {
+                    UIViewController *presented = win.rootViewController.presentedViewController;
+                    if (presented) {
+                        NSString *pCls = NSStringFromClass([presented class]);
+                        if ([pCls hasPrefix:@"GAD"] || [pCls hasPrefix:@"GAM"] || [pCls containsString:@"Ad"]) {
+                            [presented dismissViewControllerAnimated:NO completion:nil];
+                            [[AdsDiagnosticLogger sharedLogger] logCategory:@"ADS" message:[NSString stringWithFormat:@"OVERLAY_REMOVED: dismissed %@", pCls]];
+                        }
+                    }
+                }
+            }
+        }
+
+        if (![strongSelf ensureResolved]) return;
         Il2CppClass *adsMgrClass = [strongSelf findClassNamespace:"Helios.Ads" name:"AdsManager"];
         Il2CppObject *adsMgrObj = adsMgrClass ? [strongSelf findActiveUnityObjectOfClass:adsMgrClass] : NULL;
         if (adsMgrObj && [strongSelf isUnityObjectAlive:adsMgrObj]) {
             [strongSelf invokeVoidMethod:"InterstitialAdsHideCallback" onObject:adsMgrObj ofClass:adsMgrClass];
+        }
+
+        // Also clear UtilityUI.ShowLoadingWaiting(false, "") so dark loading overlay never remains
+        Il2CppClass *uiUtilClass = [strongSelf findClassNamespace:"" name:"UtilityUI"];
+        if (uiUtilClass) {
+            const MethodInfo *hideLoading = strongSelf.p_class_get_method_from_name(uiUtilClass, "ShowLoadingWaiting", 2);
+            BOOL sigValid = (hideLoading != NULL &&
+                             (!strongSelf.p_method_is_generic || !strongSelf.p_method_is_generic(hideLoading)) &&
+                             (!strongSelf.p_method_get_param_count || strongSelf.p_method_get_param_count(hideLoading) == 2));
+            if (sigValid) {
+                uint8_t show = 0;
+                Il2CppString *ownerStr = strongSelf.p_string_new ? strongSelf.p_string_new("") : NULL;
+                void *args[2] = { &show, ownerStr };
+                Il2CppObject *exc = NULL;
+                strongSelf.p_runtime_invoke(hideLoading, NULL, args, &exc);
+            }
         }
     }];
 }

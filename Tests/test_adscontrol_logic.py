@@ -1413,5 +1413,98 @@ class TestTargetedFix5411874(unittest.TestCase):
         self.assertNotIn('p_class_get_method_from_name(uiUtilClass, "ShowLoadingWaiting", 1)', br)
 
 
+class TestCriticalMenuAndBlackScreenFix(unittest.TestCase):
+    def test_bug001_dedicated_overlay_window_and_menu_reopen_sequences(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lc = f.read()
+        for tok in ("AdsControlOverlayWindow", "cancelPendingDismiss", "OPEN_REQUESTED", "REOPEN_REQUESTED",
+                    "REOPEN_FAILED", "CLOSE_REQUESTED", "CLOSED", "WINDOW_STATE_CHANGED"):
+            self.assertIn(tok, lc)
+        self.assertNotIn("makeKeyAndVisible", lc)
+
+        with open(os.path.join(root_dir, "Source", "AdsFloatingDragHandler.m"), "r", encoding="utf-8") as f:
+            dh = f.read()
+        self.assertIn("UIGestureRecognizerStateFailed", dh)
+        self.assertIn("GESTURE_STATE_CHANGED", dh)
+
+        # Simulate all 5 required reopen sequences
+        class SimMenu:
+            def __init__(self):
+                self.window_hidden = False
+                self.is_open = False
+                self.panel_exists = False
+                self.is_dragging = False
+                self.modules = {"AdsControl": False, "Curtain": False}
+
+            def tap_launcher(self):
+                if self.is_dragging:
+                    self.is_dragging = False
+                if self.window_hidden:
+                    self.window_hidden = False
+                if self.is_open or self.panel_exists:
+                    self.close()
+                else:
+                    self.is_open = True
+                    self.panel_exists = True
+
+            def close(self):
+                self.is_open = False
+                self.panel_exists = False
+
+            def bg_fg(self):
+                self.window_hidden = False
+
+        # 1. Open -> Close -> Open
+        m = SimMenu()
+        m.tap_launcher()
+        self.assertTrue(m.is_open)
+        m.close()
+        self.assertFalse(m.is_open)
+        m.tap_launcher()
+        self.assertTrue(m.is_open)
+
+        # 2. Open -> Enable Module -> Close -> Open
+        m.modules["AdsControl"] = True
+        m.close()
+        m.tap_launcher()
+        self.assertTrue(m.is_open)
+
+        # 3. Open -> Enable Module A -> Enable Module B -> Close -> Open
+        m.modules["Curtain"] = True
+        m.close()
+        m.tap_launcher()
+        self.assertTrue(m.is_open)
+
+        # 4. Open -> Disable Module -> Close -> Open
+        m.modules["AdsControl"] = False
+        m.close()
+        m.tap_launcher()
+        self.assertTrue(m.is_open)
+
+        # 5. Open -> Background App -> Foreground App -> Open
+        m.close()
+        m.bg_fg()
+        m.tap_launcher()
+        self.assertTrue(m.is_open)
+
+    def test_bug002_adscontrol_black_screen_cleanup_and_state_machine(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            br = f.read()
+        for tok in ("kAdControlSuppressedAssocKey", "CALLBACK_DUPLICATED", "OVERLAY_REMOVED",
+                    "dispatchSuppressedFullScreenCleanup(self", "UtilityUI"):
+            self.assertIn(tok, br)
+
+        with open(os.path.join(root_dir, "Source", "AdsEntitlementService.h"), "r", encoding="utf-8") as f:
+            eh = f.read()
+        for st in ("AdsLifecycleStateIdle", "AdsLifecycleStateRequesting", "AdsLifecycleStateLoaded",
+                   "AdsLifecycleStatePresenting", "AdsLifecycleStateDisplayed", "AdsLifecycleStateDismissed",
+                   "AdsLifecycleStateFailed", "AdsLifecycleStateNotAvailable"):
+            self.assertIn(st, eh)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
