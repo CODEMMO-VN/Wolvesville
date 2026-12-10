@@ -52,6 +52,8 @@ typedef NS_ENUM(NSInteger, Il2CppBridgeState) {
 
 + (instancetype)sharedBridge;
 + (NSString *)labelForBridgeState:(Il2CppBridgeState)state;
++ (void)markApplicationTerminating;
++ (BOOL)isApplicationTerminating;
 - (Il2CppLiveAdsSnapshot *)captureLiveAdsDiagnostics;
 - (void)applyAdsControlTestSuppressionWithEnabled:(BOOL)enabled;
 - (void)invokeInterstitialHideCallbackIfSafe;

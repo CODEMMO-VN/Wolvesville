@@ -4,8 +4,11 @@
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import <stdatomic.h>
 #import <stdint.h>
 #import <UIKit/UIKit.h>
+
+static atomic_bool gIl2CppAppTerminating = false;
 
 @interface NSObject (AdMobSuppressionStubs)
 - (nullable id)fullScreenContentDelegate;
@@ -131,7 +134,21 @@ typedef void *(*fn_il2cpp_thread_attach)(Il2CppDomain *domain);
     }
 }
 
++ (void)markApplicationTerminating {
+    atomic_store(&gIl2CppAppTerminating, true);
+}
+
++ (BOOL)isApplicationTerminating {
+    return atomic_load(&gIl2CppAppTerminating);
+}
+
 - (BOOL)ensureResolved {
+    if (atomic_load(&gIl2CppAppTerminating)) {
+        self.available = NO;
+        self.resolved = NO;
+        self.lastBridgeState = Il2CppBridgeStateNotInitialized;
+        return NO;
+    }
     if (self.resolved && self.available && self.p_domain_get && self.p_domain_get() != NULL) {
         self.lastBridgeState = Il2CppBridgeStateRuntimeReady;
         return YES;
@@ -646,6 +663,9 @@ static void hideAdBannerViewsRecursively(UIView *view) {
 
 - (BOOL)flushLoginPreferencesIfNeeded {
     [[NSUserDefaults standardUserDefaults] synchronize];
+    if (atomic_load(&gIl2CppAppTerminating)) {
+        return NO;
+    }
     __block BOOL flushed = NO;
     __weak typeof(self) weakSelf = self;
     [self runOnMainThreadSync:^{
@@ -1437,10 +1457,14 @@ static void hideAdBannerViewsRecursively(UIView *view) {
 
         Il2CppClass *uiUtilClass = [strongSelf findClassNamespace:"" name:"UtilityUI"];
         if (uiUtilClass) {
-            const MethodInfo *hideLoading = strongSelf.p_class_get_method_from_name(uiUtilClass, "ShowLoadingWaiting", 1);
-            if (hideLoading) {
+            const MethodInfo *hideLoading = strongSelf.p_class_get_method_from_name(uiUtilClass, "ShowLoadingWaiting", 2);
+            BOOL sigValid = (hideLoading != NULL &&
+                             (!strongSelf.p_method_is_generic || !strongSelf.p_method_is_generic(hideLoading)) &&
+                             (!strongSelf.p_method_get_param_count || strongSelf.p_method_get_param_count(hideLoading) == 2));
+            if (sigValid) {
                 uint8_t show = 0;
-                void *args[1] = { &show };
+                Il2CppString *ownerStr = strongSelf.p_string_new ? strongSelf.p_string_new("") : NULL;
+                void *args[2] = { &show, ownerStr };
                 Il2CppObject *exc = NULL;
                 strongSelf.p_runtime_invoke(hideLoading, NULL, args, &exc);
             }

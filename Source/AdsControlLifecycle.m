@@ -86,6 +86,10 @@
                                                  name:UIDeviceOrientationDidChangeNotification
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleAppWillResignActive)
+                                                 name:UIApplicationWillResignActiveNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleAppDidEnterBackground)
                                                  name:UIApplicationDidEnterBackgroundNotification
                                                object:nil];
@@ -148,9 +152,27 @@
     });
 }
 
-- (void)handleAppDidEnterBackground {
-    dispatch_async(dispatch_get_main_queue(), ^{
+- (void)handleAppWillResignActive {
+    if ([Il2CppRuntimeBridge isApplicationTerminating]) return;
+    if ([NSThread isMainThread]) {
         [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (![Il2CppRuntimeBridge isApplicationTerminating]) {
+                [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
+            }
+        });
+    }
+}
+
+- (void)handleAppDidEnterBackground {
+    if (![Il2CppRuntimeBridge isApplicationTerminating] && [NSThread isMainThread]) {
+        [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (![Il2CppRuntimeBridge isApplicationTerminating]) {
+            [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
+        }
         [self.outToHomeManager cancelActiveFlowForReason:@"App Backgrounded"];
         [self.miscManager stopActiveTestsForReason:@"App Backgrounded"];
         [self.anonymousIdentityManager stopWatcherForReason:@"App Backgrounded"];
@@ -159,7 +181,9 @@
 }
 
 - (void)handleAppWillTerminate {
-    [[Il2CppRuntimeBridge sharedBridge] flushLoginPreferencesIfNeeded];
+    // Unity may have already torn down IL2CPP on termination; never invoke IL2CPP here (CRASH-001).
+    [Il2CppRuntimeBridge markApplicationTerminating];
+    [[NSUserDefaults standardUserDefaults] synchronize];
     [[ToolkitDebugManager sharedManager].logger flushToDiskAsync];
 }
 

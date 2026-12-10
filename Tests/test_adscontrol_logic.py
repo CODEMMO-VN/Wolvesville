@@ -1347,5 +1347,71 @@ class TestAdsBypassAndF002Repair(unittest.TestCase):
         self.assertIn("if (hideSeatField && strongSelf.p_field_set_value)", bsrc)
 
 
+class TestTargetedFix5411874(unittest.TestCase):
+    def test_crash001_termination_never_invokes_il2cpp_and_preserves_resign_bg_flush(self):
+        import os, re
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "AdsControlLifecycle.m"), "r", encoding="utf-8") as f:
+            lc = f.read()
+        self.assertIn("UIApplicationWillResignActiveNotification", lc)
+        self.assertIn("handleAppWillResignActive", lc)
+        m = re.search(r"-\s*\(void\)handleAppWillTerminate\s*\{(.*?)\n\}", lc, re.S)
+        self.assertIsNotNone(m)
+        term_body = m.group(1)
+        self.assertIn("markApplicationTerminating", term_body)
+        self.assertIn("standardUserDefaults", term_body)
+        self.assertNotIn("flushLoginPreferencesIfNeeded", term_body)
+        self.assertNotIn("p_runtime_invoke", term_body)
+
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            br = f.read()
+        self.assertIn("gIl2CppAppTerminating", br)
+        self.assertIn("markApplicationTerminating", br)
+        self.assertIn("isApplicationTerminating", br)
+
+        # Simulate lifecycle transitions: login -> resign -> background -> terminate -> late callback
+        il2cpp_alive = True
+        terminating = False
+        ns_defaults_synced = 0
+        il2cpp_saves = 0
+
+        def flush_login():
+            nonlocal ns_defaults_synced, il2cpp_saves
+            ns_defaults_synced += 1
+            if terminating or not il2cpp_alive:
+                return False
+            il2cpp_saves += 1
+            return True
+
+        def on_resign_or_bg():
+            if not terminating:
+                return flush_login()
+            return False
+
+        def on_terminate():
+            nonlocal terminating, il2cpp_alive, ns_defaults_synced
+            terminating = True
+            il2cpp_alive = False
+            ns_defaults_synced += 1
+
+        self.assertTrue(on_resign_or_bg())   # WillResignActive saves via IL2CPP
+        self.assertTrue(on_resign_or_bg())   # DidEnterBackground saves via IL2CPP
+        on_terminate()                       # WillTerminate never touches IL2CPP
+        self.assertFalse(on_resign_or_bg())  # Late callback after terminate blocked
+        self.assertFalse(flush_login())
+        self.assertEqual(il2cpp_saves, 2)
+        self.assertEqual(ns_defaults_synced, 4)
+
+    def test_f002_001_show_loading_waiting_two_args_and_fallback_safety(self):
+        import os
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root_dir, "Source", "Il2CppRuntimeBridge.m"), "r", encoding="utf-8") as f:
+            br = f.read()
+        self.assertIn('p_class_get_method_from_name(uiUtilClass, "ShowLoadingWaiting", 2)', br)
+        self.assertIn("p_method_get_param_count(hideLoading) == 2", br)
+        self.assertIn("void *args[2] = { &show, ownerStr };", br)
+        self.assertNotIn('p_class_get_method_from_name(uiUtilClass, "ShowLoadingWaiting", 1)', br)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
